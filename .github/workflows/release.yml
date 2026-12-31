@@ -1,0 +1,102 @@
+# Builds Facial-Setup.exe, tries it on a real Windows machine, and attaches it to the GitHub release.
+#
+#   git tag v0.1.0 && git push origin v0.1.0     -> release "v0.1.0" with Facial-Setup.exe
+#   Actions > Release > Run workflow              -> only builds and tests; the installer stays as an artifact
+#
+# The landing page (docs/) links to releases/latest/download/Facial-Setup.exe, so the newest release is what
+# the download button gives.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tools (MinGW-w64, NSIS)
+        run: sudo apt-get update && sudo apt-get install -y nsis gcc-mingw-w64-x86-64
+      - name: Version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: echo "${GITHUB_REF_NAME#v}" > VERSION
+      - name: Build the installer
+        run: python packaging/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Facial-Setup
+          path: dist/Facial-Setup.exe
+          if-no-files-found: error
+
+  test:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Facial-Setup
+      - name: Install silently
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath .\Facial-Setup.exe -ArgumentList '/S', '/D=C:\FacialTest' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exit code $($p.ExitCode)" }
+          Get-ChildItem C:\FacialTest | Select-Object Name
+          if (-not (Test-Path C:\FacialTest\Facial.exe)) { throw 'Facial.exe missing' }
+      - name: The bundled Python has what the app imports, and can make the tracker's environment
+        shell: pwsh
+        run: |
+          C:\FacialTest\runtime\python.exe -c "import fastapi, uvicorn, numpy, scipy, PIL, onnxruntime, multipart; import sys; print(sys.version)"
+          if ($LASTEXITCODE -ne 0) { throw 'imports failed' }
+          C:\FacialTest\runtime\python.exe -m venv $env:RUNNER_TEMP\venv-test
+          if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
+          & "$env:RUNNER_TEMP\venv-test\Scripts\python.exe" -m pip --version
+          if ($LASTEXITCODE -ne 0) { throw 'pip in the venv failed' }
+      - name: Facial.exe starts the server and the app answers
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath C:\FacialTest\Facial.exe -ArgumentList '--server' -PassThru
+          $ok = $false
+          foreach ($i in 1..90) {
+            Start-Sleep -Seconds 2
+            try {
+              $r = Invoke-WebRequest -Uri http://127.0.0.1:8765/ -UseBasicParsing -TimeoutSec 5
+              if ($r.StatusCode -eq 200 -and $r.Content -match 'Facial') { $ok = $true; break }
+            } catch { }
+            if ($app.HasExited) { break }
+          }
+          if (Test-Path C:\FacialTest\logs\facial.log) { Get-Content C:\FacialTest\logs\facial.log -Tail 40 }
+          if (-not $ok) { throw 'the app did not answer' }
+          $s = Invoke-WebRequest -Uri http://127.0.0.1:8765/api/settings -UseBasicParsing
+          Write-Host $s.Content
+          $l = Invoke-WebRequest -Uri http://127.0.0.1:8765/src/lang/strings.js -UseBasicParsing
+          if ($l.StatusCode -ne 200) { throw 'translations missing' }
+          Stop-Process -Id $app.Id -Force
+          Start-Sleep -Seconds 3
+          if (Get-Process -Name python -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 'C:\FacialTest\*' }) { throw 'the server outlived Facial.exe' }
+      - name: Uninstall silently, keeping nothing of the program
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath 'C:\FacialTest\Desinstalar.exe' -ArgumentList '/S', '_?=C:\FacialTest' -Wait -PassThru
+          if (Test-Path C:\FacialTest\runtime) { throw 'runtime left behind' }
+          if (Test-Path C:\FacialTest\Facial.exe) { throw 'Facial.exe left behind' }
+
+  release:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Facial-Setup
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: Facial-Setup.exe
+          generate_release_notes: true

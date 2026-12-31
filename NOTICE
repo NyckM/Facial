@@ -1,0 +1,15 @@
+MESH Studio bundles or downloads the following third-party work:
+
+GNM Head model data (gnm_head_web.bin, gnm_head_uvs.bin, gnm_samplers_web.bin, gnm_skin_mona_lisa.*)
+  Copyright Google LLC. Apache License 2.0.  https://github.com/google/GNM  https://github.com/xrblocks/assets-gnm
+
+web/vendor/gnm/GNMModel.js (unmodified)
+  From google/xrblocks, samples/avatar_lab/gnm. Apache License 2.0 (see web/vendor/gnm/LICENSE).
+
+server/data/gnm_semantics.json (the rig's named controls, as fixed combinations of GNM expression components)
+  Generated once for MESH Studio. The points of the face it was solved against were located on the GNM mesh with
+  the landmark-to-vertex table of https://github.com/edualvarado/gnm-webcam-puppet (Apache License 2.0).
+  No tracker is involved in using it.
+
+models/gnm_edgeflow_bw_4k.png: edge-flow texture from google/GNM (gnm/shape/data/textures/edgeflow_bw_4k.png),
+Copyright Google LLC, Apache License 2.0. The mannequin shading follows gnm/shape/visualization of the same repository.

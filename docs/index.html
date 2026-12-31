@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Facial: o rosto do plano, em 3D, quadro a quadro</title>
+<meta name="description" content="Facial rastreia um rosto em vídeo com o GNM Prediction do Google e entrega a malha, a textura e a animação com a câmera e os quadros exatos do clipe. Para Windows, roda na sua máquina.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 48 48%27%3E%3Crect width=%2748%27 height=%2748%27 rx=%2711%27 fill=%27%231f2125%27/%3E%3Cg transform=%27translate(6 6) scale(.75)%27 fill=%27none%27 stroke-width=%273.4%27%3E%3Cpath d=%27M24 4C33.5 4 39 11 39 20C39 31 32 44 24 44C16 44 9 31 9 20C9 11 14.5 4 24 4Z%27 stroke=%27%23e9e7e2%27/%3E%3Cpath d=%27M24 4C30 14 30 32 24 44M9.3 18.5Q25 25 38.7 18.5%27 stroke=%27%2393a4ff%27 stroke-linecap=%27round%27/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  :root {
+    --chrome: #16171a; --raised: #1f2125; --line: #2c2f35; --ink: #e9e7e2; --muted: #9a9ca4;
+    --accent: #93a4ff; --plate: #808080; --mesh: #4f7fe8;
+    --display: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+    --text: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    --wide: 1120px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--chrome); color: var(--ink); font: 17px/1.6 var(--text); -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+  .wrap { max-width: var(--wide); margin: 0 auto; padding: 0 28px; }
+  h1, h2, h3 { font-family: var(--display); font-stretch: 82%; font-weight: 600; margin: 0; letter-spacing: 0; }
+  :lang(zh-CN) h1, :lang(zh-CN) h2, :lang(zh-CN) h3 { font-stretch: 100%; font-weight: 700; }
+
+  /* top bar */
+  .top { display: flex; align-items: center; gap: 18px; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; margin-right: auto; }
+  .brand b { font-family: var(--display); font-stretch: 82%; font-size: 24px; font-weight: 600; line-height: 1; }
+  .brand small { color: var(--muted); font-size: 13px; }
+  .langs { display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+  .langs button { all: unset; cursor: pointer; padding: 5px 13px; border-radius: 999px; font-size: 14px; color: var(--muted); }
+  .langs button[aria-pressed="true"] { background: var(--raised); color: var(--ink); }
+  .langs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .button { display: inline-block; text-decoration: none; font-weight: 600; border-radius: 10px; padding: 13px 22px; background: var(--accent); color: #12131a; }
+  .button:hover { background: #a9b6ff; }
+  .button.small { padding: 8px 16px; font-size: 15px; }
+  .button.quiet { background: none; color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
+  .button.quiet:hover { border-color: var(--muted); background: none; }
+
+  /* hero */
+  .hero { padding: 56px 0 44px; }
+  .hero h1 { font-size: clamp(44px, 7.4vw, 92px); line-height: 0.98; max-width: 13em; }
+  .hero p { max-width: 38em; margin: 26px 0 30px; font-size: 19px; color: #cfcdc8; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .hero .fine { color: var(--muted); font-size: 14.5px; margin: 16px 0 0; max-width: 46em; }
+
+  /* the plate: the app's own tracking pass, blue mesh on 50 % grey */
+  .plate { background: var(--plate); overflow-x: auto; }
+  .plate-inner { min-width: 860px; max-width: 1400px; margin: 0 auto; }
+  .plate img { display: block; width: 100%; height: auto; }
+  .plate ol { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); margin: 0; padding: 0 0 18px; color: #15161a; font-size: 14.5px; text-align: center; }
+  .plate-note { color: var(--muted); font-size: 14.5px; padding: 14px 0 0; max-width: 46em; }
+
+  section { padding: 84px 0 0; }
+  h2 { font-size: clamp(30px, 4vw, 46px); line-height: 1.05; max-width: 16em; }
+  .lead { color: #cfcdc8; max-width: 40em; margin: 16px 0 0; }
+
+  /* the five steps: a real sequence, so they are numbered */
+  .steps { list-style: none; margin: 40px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; counter-reset: step; }
+  .steps li { counter-increment: step; padding: 20px 22px 0 0; border-top: 1px solid var(--line); position: relative; }
+  .steps li::before { content: counter(step); position: absolute; top: -15px; left: 0; width: 29px; height: 29px; border-radius: 50%; background: var(--chrome); border: 1.5px solid var(--accent); color: var(--accent); font: 600 14px/26px var(--text); text-align: center; }
+  .steps h3 { font-size: 25px; margin-top: 6px; }
+  .steps p { margin: 6px 0 0; color: var(--muted); font-size: 15.5px; line-height: 1.5; }
+
+  /* functions: a plain two-column list, not cards */
+  .functions { margin: 44px 0 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 56px; }
+  .functions div { padding: 22px 0; border-top: 1px solid var(--line); }
+  .functions dt { font-family: var(--display); font-stretch: 82%; font-weight: 600; font-size: 24px; line-height: 1.15; }
+  :lang(zh-CN) .functions dt { font-stretch: 100%; font-size: 21px; }
+  .functions dd { margin: 8px 0 0; color: #bdbbb6; font-size: 16px; }
+
+  .screen { margin: 44px 0 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--raised); }
+  .screen img { display: block; width: 100%; height: auto; }
+
+  /* install */
+  .install { display: grid; grid-template-columns: 1.15fr 1fr; gap: 56px; margin-top: 40px; align-items: start; }
+  .install ol { margin: 0; padding: 0 0 0 1.3em; }
+  .install li { padding: 0 0 18px 6px; }
+  .install li::marker { color: var(--accent); font-weight: 600; }
+  .install li b { display: block; }
+  .install li span { color: var(--muted); font-size: 15.5px; }
+  .needs { border-left: 2px solid var(--line); padding: 2px 0 2px 24px; color: #bdbbb6; font-size: 15.5px; }
+  .needs h3 { font-size: 22px; color: var(--ink); margin-bottom: 10px; }
+  .needs p { margin: 0 0 10px; }
+
+  footer { margin-top: 96px; border-top: 1px solid var(--line); padding: 28px 0 48px; color: var(--muted); font-size: 14.5px; }
+  footer p { margin: 0 0 6px; max-width: 60em; }
+
+  @media (max-width: 860px) {
+    body { font-size: 16px; }
+    .wrap { padding: 0 20px; }
+    .top { flex-wrap: wrap; gap: 12px; }
+    .top .button { display: none; }
+    .hero { padding-top: 28px; }
+    .steps { grid-template-columns: 1fr; gap: 26px; }
+    .steps li { padding-right: 0; }
+    .functions, .install { grid-template-columns: 1fr; gap: 0; }
+    .needs { margin-top: 22px; }
+    section { padding-top: 60px; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#" aria-label="Facial by @bruxosdovfx">
+      <svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><path d="M24 4C33.5 4 39 11 39 20C39 31 32 44 24 44C16 44 9 31 9 20C9 11 14.5 4 24 4Z" fill="none" stroke="#e9e7e2" stroke-width="3.2"/><path d="M24 4C30 14 30 32 24 44M9.3 18.5Q25 25 38.7 18.5" fill="none" stroke="#93a4ff" stroke-width="3.2" stroke-linecap="round"/></svg>
+      <span><b>Facial</b><br><small>by @bruxosdovfx</small></span>
+    </a>
+    <div class="langs" role="group" aria-label="Idioma / Language / 语言">
+      <button data-lang="pt" aria-pressed="true">Português</button>
+      <button data-lang="en" aria-pressed="false">English</button>
+      <button data-lang="zh" aria-pressed="false">中文</button>
+    </div>
+    <a class="button small" data-download data-t="download_short" href="https://github.com/NyckM/Facial/releases/latest/download/Facial-Setup.exe">Baixar</a>
+  </header>
+
+  <div class="hero">
+    <h1 data-t="hero_title">O rosto do plano, em 3D, quadro a quadro.</h1>
+    <p data-t="hero_text">O Facial rastreia um rosto em vídeo com o GNM Prediction do Google, tira a textura do próprio clipe e entrega malha, textura e animação com a câmera e os quadros exatos. Roda na sua máquina: o vídeo não sai dela.</p>
+    <div class="cta">
+      <a class="button" data-download data-t="download" href="https://github.com/NyckM/Facial/releases/latest/download/Facial-Setup.exe">Baixar para Windows</a>
+      <a class="button quiet" data-repo data-t="github" href="https://github.com/NyckM/Facial">Ver no GitHub</a>
+    </div>
+    <p class="fine" data-t="hero_fine">Windows 10 ou 11, 64 bits. O instalador já traz tudo para o app abrir; o rastreador, com cerca de 2 GB, é baixado depois pelo próprio Facial.</p>
+  </div>
+</div>
+
+<div class="plate">
+  <div class="plate-inner">
+    <img src="assets/passe.jpg" width="2800" height="640" alt="Cinco expressões da malha do rosto em azul sobre cinza 50%" data-t-alt="plate_alt">
+    <ol>
+      <li data-t="pose_1">Repouso</li>
+      <li data-t="pose_2">Sorriso</li>
+      <li data-t="pose_3">Boca aberta</li>
+      <li data-t="pose_4">Surpresa</li>
+      <li data-t="pose_5">Rosnado</li>
+    </ol>
+  </div>
+</div>
+
+<div class="wrap">
+  <p class="plate-note" data-t="plate_note">Isto é um export do Facial: a máscara do rosto em azul sobre cinza 50%, aqui na cabeça neutra do GNM. No seu plano, ela sai na câmera do clipe, sozinha ou por cima do vídeo.</p>
+
+  <section>
+    <h2 data-t="steps_title">Cinco etapas, na ordem em que o app mostra.</h2>
+    <ol class="steps">
+      <li><h3 data-t="s1">Rastrear</h3><p data-t="s1_t">O GNM Prediction acha o rosto em cada quadro e ajusta a malha: formato da cabeça, expressão, olhar e câmera.</p></li>
+      <li><h3 data-t="s2">Refinar</h3><p data-t="s2_t">A malha é presa ao movimento real da pele no clipe e para de tremer entre quadros.</p></li>
+      <li><h3 data-t="s3">Textura</h3><p data-t="s3_t">A pele vem do vídeo, na resolução do clipe e com a luz da cena.</p></li>
+      <li><h3 data-t="s4">Animar</h3><p data-t="s4_t">Mexa o rosto à mão ou dirija com outro vídeo. As rugas mudam junto.</p></li>
+      <li><h3 data-t="s5">Exportar</h3><p data-t="s5_t">Vídeos, malha para o Blender e textura, com os quadros exatos do clipe.</p></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2 data-t="f_title">O que o Facial faz</h2>
+    <dl class="functions">
+      <div><dt data-t="f1">Rastreamento com o GNM Prediction</dt><dd data-t="f1_t">O modelo aberto do Google segue 729 pontos do rosto e ajusta a malha GNM a cada quadro, com uma câmera por quadro. Roda na placa de vídeo, ou no processador se você escolher.</dd></div>
+      <div><dt data-t="f2">Refino pela imagem</dt><dd data-t="f2_t">Mede o movimento real da imagem e trava a malha nele, para tirar o tremor e o escorregão. Leva menos de um minuto e pode ser desfeito.</dd></div>
+      <div><dt data-t="f3">Textura tirada do vídeo</dt><dd data-t="f3_t">Cada ponto da pele vem do quadro que o vê melhor. Também dá para usar outro vídeo da mesma pessoa, como um scan do rosto limpo, ou uma imagem pintada no mapa UV.</dd></div>
+      <div><dt data-t="f4">Rugas ligadas às expressões</dt><dd data-t="f4_t">Com um vídeo da pessoa fazendo caras e bocas, cada pose veste o quadro de expressão mais próxima. As marcas aparecem e somem junto com o rosto, em vez de esticar.</dd></div>
+      <div><dt data-t="f5">Rosto animável</dt><dd data-t="f5_t">Controles, alças sobre o rosto e uma linha do tempo com os quadros numerados. Outro vídeo pode dirigir expressão, cabeça e olhar.</dd></div>
+      <div><dt data-t="f6">Avatar em gaussian splatting</dt><dd data-t="f6_t">Os gaussianos do retrato ficam presos à superfície da malha e seguem cada deformação dela.</dd></div>
+      <div><dt data-t="f7">Passes para composição</dt><dd data-t="f7_t">Vídeo do tracking em malha azul: só o rosto ou a cabeça inteira, sobre o clipe ou em cinza 50%. E o clipe com a textura aplicada, em MP4 e em sequência PNG.</dd></div>
+      <div><dt data-t="f8">Blender, já no enquadramento</dt><dd data-t="f8_t">GLB com keyframe em cada quadro, olhos, a câmera do clipe, a textura animada e um script que abre tudo no lugar.</dd></div>
+      <div><dt data-t="f9">Projetos que continuam de onde pararam</dt><dd data-t="f9_t">Cada plano é uma pasta com o clipe, o tracking, a textura e as animações, salva sozinha.</dd></div>
+      <div><dt data-t="f10">Em português, inglês e chinês</dt><dd data-t="f10_t">O idioma muda na hora, nas Configurações do app.</dd></div>
+    </dl>
+  </section>
+
+  <section>
+    <h2 data-t="shot_title">A tela de trabalho</h2>
+    <p class="lead" data-t="shot_text">Etapas à esquerda, o rosto no meio, o que fazer agora à direita, e a linha do tempo embaixo. Aqui, a etapa Exportar com a cabeça neutra do GNM.</p>
+    <div class="screen"><img id="shot" src="assets/app-pt.jpg" width="1600" height="960" loading="lazy" alt="Tela do Facial na etapa Exportar" data-t-alt="shot_alt"></div>
+  </section>
+
+  <section id="instalar">
+    <h2 data-t="i_title">Instalar</h2>
+    <div class="install">
+      <ol>
+        <li><b data-t="i1">Baixe o instalador.</b><span data-t="i1_t">Um arquivo só, Facial-Setup.exe. Ele já traz o Python e tudo de que o app precisa.</span></li>
+        <li><b data-t="i2">Instale.</b><span data-t="i2_t">Não pede senha de administrador. O instalador ainda não tem assinatura digital, então o Windows pode avisar que o editor é desconhecido: clique em Mais informações e depois em Executar assim mesmo.</span></li>
+        <li><b data-t="i3">Abra o Facial e instale o rastreador.</b><span data-t="i3_t">Em Configurações, um botão baixa o GNM Prediction e as redes dele, cerca de 2 GB, uma vez só. Depois disso é só soltar um vídeo.</span></li>
+      </ol>
+      <div class="needs">
+        <h3 data-t="n_title">Do que ele precisa</h3>
+        <p data-t="n1">Windows 10 ou 11, 64 bits.</p>
+        <p data-t="n2">Placa de vídeo NVIDIA recomendada. Sem ela o rastreamento funciona no processador, bem mais devagar.</p>
+        <p data-t="n3">Internet só para instalar o rastreador. O trabalho em si é todo local.</p>
+        <p><a class="button" data-download data-t="download" href="https://github.com/NyckM/Facial/releases/latest/download/Facial-Setup.exe">Baixar para Windows</a></p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <p data-t="foot_1">Facial by @bruxosdovfx.</p>
+    <p data-t="foot_2">GNM e GNM Prediction são do Google, sob a licença Apache 2.0. O Facial não é um produto do Google.</p>
+  </footer>
+</div>
+
+<script>
+// The repository the download and the "GitHub" links point to. One place to change.
+const REPO = 'NyckM/Facial';
+
+const T = {
+  en: {
+    title: 'Facial: the face in your shot, in 3D, frame by frame',
+    download_short: 'Download', download: 'Download for Windows', github: 'View on GitHub',
+    hero_title: 'The face in your shot, in 3D, frame by frame.',
+    hero_text: 'Facial tracks a face in video with Google\'s GNM Prediction, takes the texture from the clip itself and gives you mesh, texture and animation with the clip\'s exact frames and camera. It runs on your computer: the video never leaves it.',
+    hero_fine: 'Windows 10 or 11, 64-bit. The installer brings everything the app needs to open; the tracker, about 2 GB, is downloaded later by Facial itself.',
+    plate_alt: 'Five expressions of the face mesh in blue on 50% grey',
+    pose_1: 'Rest', pose_2: 'Smile', pose_3: 'Mouth open', pose_4: 'Surprise', pose_5: 'Snarl',
+    plate_note: 'This is an export from Facial: the mask of the face in blue on 50% grey, shown here on GNM\'s neutral head. In your shot it comes out through the clip\'s camera, alone or on top of the video.',
+    steps_title: 'Five steps, in the order the app shows them.',
+    s1: 'Track', s1_t: 'GNM Prediction finds the face in every frame and fits the mesh: head shape, expression, gaze and camera.',
+    s2: 'Refine', s2_t: 'The mesh is locked to the real motion of the skin in the clip and stops trembling between frames.',
+    s3: 'Texture', s3_t: 'The skin comes from the video, at the clip\'s resolution and with the light of the scene.',
+    s4: 'Animate', s4_t: 'Move the face by hand or drive it with another video. The wrinkles change along.',
+    s5: 'Export', s5_t: 'Videos, a mesh for Blender and the texture, with the clip\'s exact frames.',
+    f_title: 'What Facial does',
+    f1: 'Tracking with GNM Prediction', f1_t: 'Google\'s open model follows 729 points of the face and fits the GNM mesh to every frame, with a camera per frame. It runs on the graphics card, or on the processor if you choose so.',
+    f2: 'Refinement from the image', f2_t: 'It measures the real motion of the image and locks the mesh to it, removing the tremble and the slipping. It takes under a minute and can be undone.',
+    f3: 'Texture taken from the video', f3_t: 'Each point of the skin comes from the frame that sees it best. You can also use another video of the same person, such as a scan of the clean face, or an image painted on the UV map.',
+    f4: 'Wrinkles tied to expressions', f4_t: 'With a video of the person pulling faces, each pose wears the frame with the closest expression. The marks appear and fade with the face instead of stretching.',
+    f5: 'A face you can animate', f5_t: 'Controls, handles over the face and a timeline with numbered frames. Another video can drive expression, head and gaze.',
+    f6: 'Gaussian splatting avatar', f6_t: 'The Gaussians of the portrait stay attached to the surface of the mesh and follow every deformation of it.',
+    f7: 'Passes for compositing', f7_t: 'The tracking video as a blue mesh: the face alone or the whole head, over the clip or on 50% grey. And the clip with the texture applied, as MP4 and as a PNG sequence.',
+    f8: 'Blender, already in the framing', f8_t: 'A GLB with a keyframe on every frame, eyes, the clip\'s camera, the animated texture and a script that opens everything in place.',
+    f9: 'Projects that pick up where you left off', f9_t: 'Each shot is a folder with the clip, the tracking, the texture and the animations, saved by itself.',
+    f10: 'In Portuguese, English and Chinese', f10_t: 'The language changes at once, in the app\'s Settings.',
+    shot_title: 'The working screen',
+    shot_text: 'Steps on the left, the face in the middle, what to do now on the right, and the timeline below. Here, the Export step with GNM\'s neutral head.',
+    shot_alt: 'Facial\'s screen at the Export step',
+    i_title: 'Install',
+    i1: 'Download the installer.', i1_t: 'A single file, Facial-Setup.exe. It already brings Python and everything the app needs.',
+    i2: 'Install it.', i2_t: 'No administrator password is asked for. The installer has no digital signature yet, so Windows may warn that the publisher is unknown: click More info and then Run anyway.',
+    i3: 'Open Facial and install the tracker.', i3_t: 'In Settings, one button downloads GNM Prediction and its networks, about 2 GB, once. After that, just drop a video.',
+    n_title: 'What it needs',
+    n1: 'Windows 10 or 11, 64-bit.',
+    n2: 'An NVIDIA graphics card is recommended. Without one, tracking works on the processor, much more slowly.',
+    n3: 'Internet only to install the tracker. The work itself is all local.',
+    foot_1: 'Facial by @bruxosdovfx.',
+    foot_2: 'GNM and GNM Prediction are Google\'s, under the Apache 2.0 license. Facial is not a Google product.',
+  },
+  zh: {
+    title: 'Facial：镜头里的那张脸，逐帧变成 3D',
+    download_short: '下载', download: '下载 Windows 版', github: '在 GitHub 上查看',
+    hero_title: '镜头里的那张脸，逐帧变成 3D。',
+    hero_text: 'Facial 使用 Google 的 GNM Prediction 跟踪视频中的人脸，从片段本身提取贴图，并输出网格、贴图和动画，摄像机与帧同原片段完全一致。一切都在你的电脑上运行：视频不会离开本机。',
+    hero_fine: 'Windows 10 或 11，64 位。安装包已包含打开应用所需的一切；约 2 GB 的跟踪器稍后由 Facial 自己下载。',
+    plate_alt: '50% 灰底上蓝色面部网格的五个表情',
+    pose_1: '静止', pose_2: '微笑', pose_3: '张嘴', pose_4: '惊讶', pose_5: '咆哮',
+    plate_note: '这是 Facial 的一种导出：50% 灰底上的蓝色面部遮罩，此处用的是 GNM 的中性头部。在你的镜头里，它会按片段的摄像机输出，可以单独输出，也可以叠加在视频上。',
+    steps_title: '五个步骤，顺序与应用中一致。',
+    s1: '跟踪', s1_t: 'GNM Prediction 在每一帧中找到人脸并拟合网格：头部形状、表情、视线和摄像机。',
+    s2: '精修', s2_t: '把网格锁定到片段中皮肤的真实运动上，消除帧间抖动。',
+    s3: '贴图', s3_t: '皮肤取自视频，使用片段的分辨率并保留场景光照。',
+    s4: '动画', s4_t: '手动调整面部，或用另一段视频驱动。皱纹会随之变化。',
+    s5: '导出', s5_t: '视频、用于 Blender 的网格和贴图，与片段逐帧对应。',
+    f_title: 'Facial 能做什么',
+    f1: '用 GNM Prediction 跟踪', f1_t: 'Google 的开源模型跟踪面部的 729 个特征点，并为每一帧拟合 GNM 网格和摄像机。可在显卡上运行，也可以选择在处理器上运行。',
+    f2: '根据图像精修', f2_t: '测量画面的真实运动并把网格锁定在上面，消除抖动和滑移。不到一分钟，可以撤销。',
+    f3: '从视频提取贴图', f3_t: '皮肤上的每个点都取自看得最清楚的那一帧。也可以使用同一个人的另一段视频（例如干净面部的扫描），或在 UV 贴图上绘制的图像。',
+    f4: '与表情绑定的皱纹', f4_t: '提供一段此人做各种表情的视频，每个姿态都会使用表情最接近的那一帧。纹路随面部出现和消失，而不是被拉伸。',
+    f5: '可动画的面部', f5_t: '控制项、面部上的控制点，以及带帧编号的时间轴。另一段视频可以驱动表情、头部和视线。',
+    f6: '高斯泼溅虚拟形象', f6_t: '肖像的高斯点绑定在网格表面，并跟随网格的每一次形变。',
+    f7: '用于合成的通道', f7_t: '蓝色网格的跟踪视频：仅面部或整个头部，叠加在片段上或置于 50% 灰底。还有应用贴图后的片段，输出 MP4 和 PNG 序列。',
+    f8: 'Blender：直接还原取景', f8_t: '每帧都有关键帧的 GLB、眼睛、片段的摄像机、动态贴图，以及一键还原全部内容的脚本。',
+    f9: '随时继续的项目', f9_t: '每个镜头是一个文件夹，包含片段、跟踪、贴图和动画，并自动保存。',
+    f10: '葡萄牙语、英语和中文', f10_t: '在应用的“设置”中切换语言，立即生效。',
+    shot_title: '工作界面',
+    shot_text: '左侧是步骤，中间是面部，右侧是当前要做的事，下方是时间轴。此处是“导出”步骤，使用 GNM 的中性头部。',
+    shot_alt: 'Facial 的“导出”步骤界面',
+    i_title: '安装',
+    i1: '下载安装包。', i1_t: '只有一个文件：Facial-Setup.exe。其中已包含 Python 和应用所需的一切。',
+    i2: '安装。', i2_t: '无需管理员密码。安装包暂时没有数字签名，Windows 可能提示发布者未知：点击“更多信息”，再点击“仍要运行”。',
+    i3: '打开 Facial 并安装跟踪器。', i3_t: '在“设置”中，一个按钮即可下载 GNM Prediction 及其网络模型，约 2 GB，只需一次。之后把视频拖进来即可。',
+    n_title: '运行要求',
+    n1: 'Windows 10 或 11，64 位。',
+    n2: '建议使用 NVIDIA 显卡。没有显卡时跟踪会在处理器上运行，速度慢得多。',
+    n3: '仅安装跟踪器时需要联网。实际工作全部在本机完成。',
+    foot_1: 'Facial，@bruxosdovfx 出品。',
+    foot_2: 'GNM 和 GNM Prediction 属于 Google，采用 Apache 2.0 许可证。Facial 不是 Google 的产品。',
+  },
+};
+
+// Portuguese is what the page is written in: keep it to switch back.
+T.pt = {title: document.title};
+for (const el of document.querySelectorAll('[data-t]')) T.pt[el.dataset.t] = el.textContent;
+for (const el of document.querySelectorAll('[data-t-alt]')) T.pt[el.dataset.tAlt] = el.alt;
+
+function setLang(lang, remember) {
+  if (!T[lang]) lang = 'pt';
+  const t = T[lang];
+  document.documentElement.lang = {pt: 'pt-BR', en: 'en', zh: 'zh-CN'}[lang];
+  document.title = t.title;
+  for (const el of document.querySelectorAll('[data-t]')) if (t[el.dataset.t] != null) el.textContent = t[el.dataset.t];
+  for (const el of document.querySelectorAll('[data-t-alt]')) if (t[el.dataset.tAlt] != null) el.alt = t[el.dataset.tAlt];
+  for (const b of document.querySelectorAll('.langs button')) b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
+  document.getElementById('shot').src = `assets/app-${lang}.jpg`;
+  if (remember) { try { localStorage.setItem('facial.site.lang', lang); } catch (e) { /* private mode */ } }
+}
+
+for (const a of document.querySelectorAll('[data-download]')) a.href = `https://github.com/${REPO}/releases/latest/download/Facial-Setup.exe`;
+for (const a of document.querySelectorAll('[data-repo]')) a.href = `https://github.com/${REPO}`;
+for (const b of document.querySelectorAll('.langs button')) b.addEventListener('click', () => setLang(b.dataset.lang, true));
+
+let first = new URLSearchParams(location.search).get('lang');
+if (!first) { try { first = localStorage.getItem('facial.site.lang'); } catch (e) { /* private mode */ } }
+if (!first) { const n = (navigator.language || 'pt').toLowerCase(); first = n.startsWith('pt') ? 'pt' : n.startsWith('zh') ? 'zh' : 'en'; }
+setLang(first, false);
+</script>
+</body>
+</html>

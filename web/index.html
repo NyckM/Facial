@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Facial</title>
+<script>/* open already in the chosen language: hide the page for an instant while i18n.js translates it */
+(function () { try { var l = localStorage.getItem('facial.lang') || ((navigator.language || 'pt').toLowerCase().indexOf('pt') === 0 ? 'pt' : 'x');
+  if (l !== 'pt') { document.documentElement.classList.add('i18n-wait'); setTimeout(function () { document.documentElement.classList.remove('i18n-wait'); }, 1500); } } catch (e) {} })();
+</script>
+<style>.i18n-wait body { visibility: hidden; }</style>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 48 48%27%3E%3Crect width=%2748%27 height=%2748%27 rx=%2711%27 fill=%27%231f2125%27/%3E%3Cg transform=%27translate(6 6) scale(.75)%27 fill=%27none%27 stroke-width=%273.4%27%3E%3Cpath d=%27M24 4C33.5 4 39 11 39 20C39 31 32 44 24 44C16 44 9 31 9 20C9 11 14.5 4 24 4Z%27 stroke=%27%23e9e7e2%27/%3E%3Cpath d=%27M24 4C30 14 30 32 24 44M9.3 18.5Q25 25 38.7 18.5%27 stroke=%27%2393a4ff%27 stroke-linecap=%27round%27/%3E%3C/g%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Projects: the first screen. Open one, or start a new one. -->
+<div class="screen page-screen" id="screen-home" hidden>
+  <header class="topbar">
+    <div class="brand" aria-label="Facial by @bruxosdovfx"><svg viewBox="0 0 48 48" width="26" height="26" aria-hidden="true"><path d="M24 4C33.5 4 39 11 39 20C39 31 32 44 24 44C16 44 9 31 9 20C9 11 14.5 4 24 4Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path class="acc" d="M24 4C30 14 30 32 24 44M9.3 18.5Q25 25 38.7 18.5" fill="none" stroke-width="3" stroke-linecap="round"/></svg><b>Facial</b><span>by @bruxosdovfx</span></div>
+    <span class="spacer"></span>
+    <select class="lang-pick" id="langPick" aria-label="Idioma do Facial" data-i18n="off"><option value="pt">Português</option><option value="en">English</option><option value="zh">简体中文</option></select>
+    <button class="pill" id="gnmPill" title="Abrir as configurações do rastreador"><i></i><span id="gnmPillText">GNM Prediction</span></button>
+    <button class="btn tall" id="homeSettingsBtn">Configurações</button>
+  </header>
+  <div class="page">
+    <div class="page-head">
+      <div class="page-title">
+        <h1>Projetos</h1>
+        <p>Um projeto é um plano: o vídeo, o tracking do GNM, a textura do rosto, as animações e os exports ficam juntos, e você continua de onde parou.</p>
+      </div>
+      <label class="search"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.500-3.500" fill="none" stroke="currentColor" stroke-width="2"/></svg><span class="sr">Buscar projeto</span><input type="search" id="projSearch" placeholder="Buscar projeto"></label>
+      <button class="btn primary tall" id="newProjBtn"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Novo projeto</button>
+    </div>
+    <div class="proj-grid" id="projGrid"></div>
+    <section id="fitsSection" hidden>
+      <h2 class="section-title">Vídeos já rastreados, ainda sem projeto</h2>
+      <p class="section-note">O tracking já existe: criar o projeto não rastreia de novo.</p>
+      <div class="fit-list" id="fitsList"></div>
+    </section>
+  </div>
+</div>
+
+<!-- New project: one question. -->
+<div class="screen page-screen" id="screen-new" hidden>
+  <header class="topbar">
+    <button class="crumb" id="newBack"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg>Projetos</button><span class="crumb-sep">/</span><b>Novo projeto</b>
+  </header>
+  <div class="page">
+    <h1>De onde vem o rosto?</h1>
+    <p class="lead">Escolha o material. O Facial faz o resto e abre o projeto já na etapa certa.</p>
+    <div class="new-cols">
+      <div class="origins">
+        <div id="origins" role="radiogroup" aria-label="Origem do rosto"></div>
+        <div class="drop" id="newDrop">
+          <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <div class="drop-text"><b id="newDropTitle"></b><span id="newDropHint"></span></div>
+          <button class="btn tall" id="newPick">Escolher arquivo…</button>
+        </div>
+        <div class="fit-list" id="newFits" hidden></div>
+      </div>
+      <aside class="new-side">
+        <div><label for="newName">Nome do projeto</label><input type="text" id="newName" autocomplete="off" spellcheck="false"><p class="hint" id="newWhere"></p></div>
+        <div><b class="side-title">O que o Facial vai fazer</b><ol id="newSteps"></ol></div>
+        <p class="well-note" id="newNote"></p>
+        <button class="btn primary tall wide" id="newCreate" disabled>Criar projeto</button>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- Settings: the tracker and where it runs. -->
+<div class="screen page-screen" id="screen-settings" hidden>
+  <header class="topbar">
+    <button class="crumb" id="settingsBack"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg><span id="settingsBackLabel">Projetos</span></button><span class="crumb-sep">/</span><b>Configurações</b>
+  </header>
+  <div class="page narrow">
+    <h1>Configurações</h1>
+    <section class="card">
+      <h2>Rastreador: GNM Prediction</h2>
+      <p class="setting-note" id="gnmState"></p>
+      <div><button class="btn tall" id="gnmInstallBtn">Instalar o GNM Prediction</button></div>
+      <div class="progress" id="gnmInstallBar" hidden><i></i></div>
+      <p class="setting-note" id="gnmInstallStep" role="status"></p>
+      <pre class="install-log" id="gnmInstallLog" hidden></pre>
+    </section>
+    <section class="card">
+      <h2>Onde o rastreamento roda</h2>
+      <div class="device" id="deviceSel" role="radiogroup" aria-label="Onde o GNM Prediction roda">
+        <button role="radio" data-device="gpu" aria-checked="true"><b>Placa de vídeo (GPU)</b><small>Padrão. Milissegundos por imagem.</small></button>
+        <button role="radio" data-device="cpu" aria-checked="false"><b>Processador (CPU)</b><small>Sem placa de vídeo. Muito mais lento.</small></button>
+      </div>
+      <p class="setting-note" id="deviceNote"></p>
+      <div><button class="btn tall" id="deviceTestBtn">Testar agora</button></div>
+      <p class="setting-note" id="deviceTestOut" role="status"></p>
+    </section>
+    <section class="card">
+      <h2>Resolução dos novos projetos</h2>
+      <div class="device" id="sizeSel" role="radiogroup" aria-label="Resolução em que um clipe é rastreado e montado">
+        <button role="radio" data-size="1280" aria-checked="true"><b>1280 px</b><small>Padrão. Como todos os projetos feitos até aqui.</small></button>
+        <button role="radio" data-size="1920" aria-checked="false"><b>1920 px (Full HD)</b><small>Cabelo, contorno e olhos com mais detalhe. Montagem cerca de 2 vezes mais lenta.</small></button>
+      </div>
+      <p class="setting-note">Vale para os clipes criados daqui em diante. A pele já usa a resolução inteira do clipe em qualquer das duas: a textura do vídeo é mapeada na malha ao abrir o projeto.</p>
+    </section>
+    <section class="card">
+      <h2>Idioma</h2>
+      <div class="device three" id="langSel" role="radiogroup" aria-label="Idioma do Facial" data-i18n="off">
+        <button role="radio" data-lang="pt" aria-checked="true"><b>Português</b><small>Brasil</small></button>
+        <button role="radio" data-lang="en" aria-checked="false"><b>English</b><small>International</small></button>
+        <button role="radio" data-lang="zh" aria-checked="false"><b>简体中文</b><small>中国大陆</small></button>
+      </div>
+      <p class="setting-note">O idioma do Facial. Muda na hora, sem reabrir.</p>
+    </section>
+    <section class="card">
+      <h2>Pasta dos projetos</h2>
+      <p class="path" id="projFolder"></p>
+      <p class="setting-note">Cada projeto é uma pasta com o clipe, o tracking, a textura e as tomadas. Os exports vão para a pasta <span id="exportsFolder">exports</span>.</p>
+    </section>
+  </div>
+</div>
+
+<!-- Inside a project: five steps, in order. -->
+<div class="screen" id="screen-project" hidden>
+<header class="bar">
+  <button class="crumb" id="backHome"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg>Projetos</button><span class="crumb-sep">/</span>
+  <h1 class="proj-name" id="projName"></h1>
+  <span class="saved" id="projSaved"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m5 12 5 5 9-10" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Salvo automaticamente</span>
+  <select id="avatarSelect" hidden></select>
+  <span class="spacer"></span>
+  <button class="pill quiet" id="gnmPill2" title="Abrir as configurações do rastreador"><i></i><span id="gnmPill2Text">GNM</span></button>
+  <input type="file" id="photoFile" accept="image/*" hidden>
+  <input type="file" id="clipFile" accept="video/*" hidden>
+  <input type="file" id="importFile" accept=".ply" hidden>
+  <input type="file" id="skinFile" accept="video/*" hidden>
+  <input type="file" id="texImageFile" accept="image/png,image/jpeg,image/webp" hidden>
+  <input type="checkbox" id="optClipCam" hidden disabled>
+</header>
+
+<main>
+  <nav class="steps" id="steps" aria-label="Etapas do projeto">
+    <p class="steps-title">Etapas, na ordem</p>
+  </nav>
+
+  <div class="center" id="center" data-split="both">
+    <div class="viewbar">
+      <div class="group"><span class="bar-label">Ver</span>
+        <div class="seg" id="splitSel" role="radiogroup" aria-label="O que ver">
+          <button role="radio" data-split="both" aria-checked="true" title="O clipe com a malha por cima, ao lado do avatar">Lado a lado</button>
+          <button role="radio" data-split="clip" aria-checked="false">Só o clipe</button>
+          <button role="radio" data-split="avatar" aria-checked="false">Só o avatar</button>
+        </div>
+      </div>
+      <div class="group"><span class="bar-label">Mostrar</span>
+        <div class="seg" id="viewMode" role="radiogroup" aria-label="O que mostrar">
+      <button role="radio" data-mode="splat" aria-checked="true" title="O avatar fotorrealista (gaussianos)">Avatar</button>
+      <button role="radio" data-mode="wire" aria-checked="false" title="O avatar com a malha GNM desenhada por cima">Avatar + malha</button>
+      <button role="radio" data-mode="mesh" aria-checked="false" title="Só a malha GNM, com o formato da cabeça deste avatar">Malha</button>
+      <button role="radio" data-mode="texture" aria-checked="false" title="A malha GNM com a textura deste avatar (o mapa do rosto), sem luz: para ver onde a textura assenta. Crie a textura no menu Textura.">Textura</button>
+      <button role="radio" data-mode="mannequin" aria-checked="false" title="A cabeça GNM padrão do Google: azul, com a grade de quads, identidade neutra">Manequim</button>
+      <button role="radio" data-mode="proxy" aria-checked="false" title="Passe de controle para um modelo de vídeo: cinza Lambert + direção do raio de visão">Proxy</button>
+    </div>
+      </div>
+      <div class="group"><span class="bar-label">Câmera</span>
+        <div class="seg" id="camMode" role="radiogroup" aria-label="Câmera">
+      <button role="radio" data-cam="free" aria-checked="true" title="Gire, aproxime e arraste livremente">Livre</button>
+      <button role="radio" data-cam="clip" aria-checked="false" title="A câmera do próprio vídeo, quadro a quadro: o avatar aparece no enquadramento do clipe (avatares de clipe rastreados pelo GNM Prediction)">Do clipe</button>
+    </div>
+      </div>
+    </div>
+    <div class="views">
+      <section class="driver" id="driverPane" aria-label="Clipe">
+        <div class="driver-head">
+          <h2 id="driverTitle">Clipe com a malha por cima</h2>
+          <div class="overlay-tools">
+            <div class="seg tiny" id="overlaySel" role="radiogroup" aria-label="Como a malha aparece sobre o vídeo">
+              <button role="radio" data-overlay="wire" aria-checked="true" title="As linhas da malha">Grade</button>
+              <button role="radio" data-overlay="solid" aria-checked="false" title="A malha como superfície, em azul">Malha</button>
+              <button role="radio" data-overlay="off" aria-checked="false" title="Só o vídeo">Sem malha</button>
+            </div>
+            <label class="opacity" title="Quanto a malha cobre o vídeo">Opacidade <input type="range" id="overlayOpacity" min="10" max="100" step="5" value="60"></label>
+          </div>
+          <button class="btn small ghost" id="stopBtn" hidden>Fechar</button>
+        </div>
+        <div class="driver-stage" id="driverStage">
+          <video id="driverVideo" playsinline muted></video>
+          <canvas id="driverFrame" hidden></canvas>
+          <canvas id="driverSolid"></canvas>
+          <canvas id="driverOverlay"></canvas>
+          <p class="driver-empty" id="driverEmpty">Aqui aparece o clipe do projeto com a malha por cima, ou outro vídeo para dirigir o rosto. Nada sai desta máquina.</p>
+        </div>
+        <p class="status" id="driverStatus" role="status"></p>
+      </section>
+      <section class="stage" id="stage">
+        <canvas id="view"></canvas>
+        <div id="handles" aria-hidden="true"></div>
+        <div id="clipFrame" aria-hidden="true" hidden></div>
+        <div class="hud" id="hud"></div>
+      </section>
+    </div>
+  </div>
+
+  <aside class="panel" aria-label="Etapa atual">
+    <div class="step-head">
+      <span class="step-count" id="stepCount">Etapa 1 de 5</span>
+      <h2 id="stepTitle">Rastrear</h2>
+      <p id="stepLead"></p>
+    </div>
+    <div class="step-body">
+
+      <div class="step-pane" id="step-1">
+        <p class="step-state" id="trackState"></p>
+        <p class="menu-note" id="trackNote"></p>
+        <label class="check-line" title="Mostra o clipe de origem com a malha por cima, na pose da linha do tempo, para conferir o tracking"><input type="checkbox" id="optClipMesh" disabled> Mostrar o clipe com a malha por cima</label>
+        <div class="actions">
+          <button id="checkFitBtn" class="main"><b>Conferir o encaixe</b><small>Toca o clipe com a malha por cima: onde o aramado sai do rosto, o encaixe está errado.</small></button>
+          <button id="retrackBtn" hidden><b>Rastrear este clipe de novo</b><small>Cria um projeto novo do mesmo clipe, rastreado pelo GNM Prediction e já refinado. Este fica como está.</small></button>
+          <button id="trackSettingsBtn"><b>GPU ou CPU</b><small id="trackDevice">O GNM Prediction roda na GPU. A escolha fica em Configurações.</small></button>
+        </div>
+      </div>
+
+      <div class="step-pane" id="step-2" hidden>
+        <p class="refine-info" id="refineInfo"></p>
+        <div class="actions">
+          <button id="refineBtn" class="main" hidden><b id="refineLabel">Refinar o tracking pela imagem</b><small>Prende a malha ao movimento real do clipe: ela deixa de tremer sobre a imagem. Menos de um minuto; pode ser desfeito.</small></button>
+          <button id="unrefineBtn" hidden><b>Desfazer o refino</b><small>Volta ao tracking exatamente como o GNM Prediction ajustou.</small></button>
+        </div>
+        <label class="check-line" title="Desmarque para comparar com o tracking como o GNM ajustou. Os exports usam o refinado sempre que ele existe."><input type="checkbox" id="optRefine" disabled> Usar o tracking refinado (desmarque para comparar)</label>
+      </div>
+
+      <div class="step-pane" id="step-3" hidden>
+        <p class="menu-note" id="texInfo">Este projeto ainda não tem textura (o mapa do rosto).</p>
+        <div class="actions">
+          <button id="texVideoBtn" class="main"><b>Fazer com outro vídeo</b><small>Outro vídeo da mesma pessoa, como o scan do rosto limpo. Já rastreado ou um arquivo novo. Cobre o rosto inteiro.</small></button>
+          <button id="texOwnBtn"><b>Fazer deste clipe</b><small>Cada ponto da pele vem do quadro que o vê melhor, pelo tracking do projeto. Só o que a câmera viu ganha detalhe.</small></button>
+          <button id="texImageBtn"><b>Usar uma imagem</b><small>Um PNG ou JPG no layout UV do GNM, como o mapa exportado daqui e retocado.</small></button>
+          <button id="texExprBtn"><b>Textura com expressões de outro vídeo</b><small>Outro vídeo da mesma pessoa fazendo caras e bocas. As rugas ficam ligadas às expressões: cada pose veste o quadro do vídeo com a expressão mais próxima.</small></button>
+          <button id="texBackBtn" hidden><b>Voltar à textura do clipe do projeto</b><small>Deixa de usar o outro vídeo e mapeia de novo o clipe em que o projeto foi rastreado.</small></button>
+          <button id="texAnimBtn" disabled><b>Exportar a textura animada</b><small>Vídeo com o mapa UV do rosto, um quadro por quadro da linha do tempo, com as rugas de cada expressão.</small></button>
+          <button id="texViewBtn" disabled><b>Ver o mapa do rosto</b><small>A textura atual, de onde veio e quanto da pele ela cobre. Na malha: Mostrar › Textura.</small></button>
+        </div>
+      </div>
+
+      <div class="step-pane" id="step-4" hidden>
+        <div class="actions">
+          <button id="videoBtn"><b>Dirigir com outro vídeo</b><small>Abra um vídeo: o GNM Prediction rastreia o rosto nele e passa expressão, cabeça e olhar para este.</small></button>
+        </div>
+        <input type="file" id="videoFile" accept="video/*" hidden>
+        <button class="btn" id="trackAllBtn" disabled title="Abra um vídeo antes. O GNM Prediction acha e segue o rosto nele (minutos na GPU; um vídeo já rastreado é lido na hora) e grava uma tomada que dirige o avatar.">Rastrear o vídeo aberto com o GNM Prediction</button>
+        <div class="checks">
+          <label title="Que partes da tomada chegam ao avatar"><input type="checkbox" id="optExpr" checked> Expressão</label>
+          <label><input type="checkbox" id="optHead" checked> Cabeça</label>
+          <label><input type="checkbox" id="optGaze" checked> Olhar</label>
+          <label title="A malha da pessoa do vídeo, como o GNM Prediction a ajustou, desenhada sobre o vídeo"><input type="checkbox" id="optMesh" checked> Malha no vídeo</label>
+        </div>
+        <div class="panel-head"><h3 class="pane-title">Poses e controles</h3><button class="btn small ghost" id="resetPose">Voltar ao repouso</button></div>
+        <div class="toggles">
+          <button class="btn small toggle" id="handlesBtn" aria-pressed="true" title="Pontos de arrastar sobre o rosto">Alças</button>
+          <button class="btn small toggle" id="mirrorBtn" aria-pressed="true" title="O que você mexe de um lado vale para o outro">Espelhar lados</button>
+        </div>
+        <div class="presets" id="presets"></div>
+        <div class="tabs" role="tablist">
+          <button role="tab" data-tab="face" aria-selected="true">Rosto</button>
+          <button role="tab" data-tab="gaze" aria-selected="false">Olhar</button>
+          <button role="tab" data-tab="head" aria-selected="false">Cabeça</button>
+          <button role="tab" data-tab="camera" aria-selected="false">Câmera</button>
+        </div>
+        <div class="tabpanes">
+          <div class="pane" id="pane-face">
+        <div class="side-row"><span>Lado do rosto</span>
+        <div class="seg tiny" id="sideSel" role="radiogroup" aria-label="Lado">
+        <button role="radio" data-side="L" aria-checked="false" title="Lado esquerdo do rosto">Esquerdo</button>
+        <button role="radio" data-side="both" aria-checked="true">Ambos</button>
+        <button role="radio" data-side="R" aria-checked="false" title="Lado direito do rosto">Direito</button>
+      </div>
+        </div>
+      </div>
+      <div class="pane" id="pane-gaze" hidden>
+        <div class="pad" id="gazePad" title="Arraste para mover o olhar"><span class="pad-dot" id="gazeDot"></span><i class="pad-x"></i><i class="pad-y"></i></div>
+        <div id="gazeSliders"></div>
+      </div>
+      <div class="pane" id="pane-head" hidden></div>
+      <div class="pane" id="pane-camera" hidden>
+        <div id="cameraSliders"></div>
+        <button class="btn small" id="cameraReset">Recentrar câmera</button>
+        <label class="check-line"><input type="checkbox" id="optBank" checked disabled> Rugas por expressão (avatares criados de um clipe)</label>
+        <label class="check-line"><input type="checkbox" id="optSynthetic" checked> Mostrar partes sintéticas (dentes, língua, fundo dos olhos)</label>
+        <dl class="facts" id="facts"></dl>
+      </div>
+        </div>
+      </div>
+
+      <div class="step-pane" id="step-5" hidden>
+        <p class="menu-note" id="exportState"></p>
+        <div class="actions">
+          <button id="exportCleanBtn" disabled><b>Clipe com a textura aplicada</b><small>A textura sobre o clipe, com a luz da cena: só onde há sangue (rosto limpo) ou no rosto inteiro. MP4 e sequência PNG.</small></button>
+          <button id="exportBlenderBtn"><b>Malha animada para o Blender</b><small>GLB com keyframe em cada quadro, a câmera do clipe e um script que abre tudo no enquadramento.</small></button>
+          <button id="exportTexGlbBtn" disabled><b>Malha animada com a textura</b><small>A mesma malha, com o mapa do rosto aplicado.</small></button>
+          <button id="exportTrackBtn"><b>Vídeo do tracking: malha azul</b><small>Só o rosto ou a cabeça inteira, sobre o clipe ou em cinza 50%. Pela câmera do clipe, com a mesma duração e fps.</small></button>
+          <button id="exportMapBtn" disabled><b>Mapa do rosto (PNG)</b><small>A textura em 4096 × 4096 no UV do GNM, mais a guia UV para pintar por cima.</small></button>
+          <button id="exportBtn"><b>Vídeo do que está na tela</b><small>A linha do tempo inteira, no modo de "Mostrar" e na câmera escolhidos.</small></button>
+        </div>
+      </div>
+
+    </div>
+    <button class="next-step" id="nextStep"><span id="nextStepLabel">Próxima etapa</span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+  </aside>
+</main>
+
+<footer class="transport">
+  <div class="transport-row">
+    <button class="icon" id="toStart" title="Ir para o início" aria-label="Ir para o início"><svg viewBox="0 0 20 20"><path d="M5 4v12M16 4l-8 6 8 6z"/></svg></button>
+    <button class="icon" id="prevFrame" title="Quadro anterior (seta para a esquerda; com Shift, 10 quadros)" aria-label="Quadro anterior"><svg viewBox="0 0 20 20"><path d="M12.5 4.5 7 10l5.5 5.5"/></svg></button>
+    <button class="icon play" id="playBtn" title="Reproduzir (Espaço)" aria-label="Reproduzir"><svg viewBox="0 0 20 20"><path d="M6 3.5v13l11-6.5z"/></svg></button>
+    <button class="icon" id="nextFrame" title="Próximo quadro (seta para a direita; com Shift, 10 quadros)" aria-label="Próximo quadro"><svg viewBox="0 0 20 20"><path d="M7.5 4.5 13 10l-5.5 5.5"/></svg></button>
+    <button class="icon toggle" id="loopBtn" title="Repetir" aria-label="Repetir" aria-pressed="true"><svg viewBox="0 0 20 20"><path d="M4 10a6 6 0 0 1 10.5-4M16 10a6 6 0 0 1-10.5 4M14 2.5V6.5h-4M6 17.5V13.5h4" fill="none"/></svg></button>
+    <output class="time" id="timeOut">00:00.00 / 00:10.00</output>
+    <span class="spacer"></span>
+    <output class="frame" id="frameOut"></output>
+    <button class="btn small" id="keyBtn" title="Guardar a pose atual neste instante (K)">Marcar pose</button>
+    <button class="btn small ghost" id="delKeyBtn" title="Remover a marca mais próxima">Remover marca</button>
+    <button class="btn small" id="scriptBtn" title="Carrega na linha do tempo o roteiro de 10 s com as 20 expressões. Exporte em 'Só a malha' para usar como vídeo de movimento no gerador de dados.">Roteiro de expressões</button>
+    <button class="btn small ghost" id="clearTakeBtn" hidden>Descartar tomada</button>
+  </div>
+  <canvas id="timeline" height="72" aria-label="Linha do tempo, com os quadros numerados"></canvas>
+</footer>
+</div>
+
+<div class="note" id="note" hidden></div>
+<div class="boot" id="boot"><div><div class="boot-brand"><svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><path d="M24 4C33.5 4 39 11 39 20C39 31 32 44 24 44C16 44 9 31 9 20C9 11 14.5 4 24 4Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path class="acc" d="M24 4C30 14 30 32 24 44M9.3 18.5Q25 25 38.7 18.5" fill="none" stroke-width="3" stroke-linecap="round"/></svg><b>Facial</b></div><p id="bootMsg">Carregando o modelo de cabeça…</p><div class="progress"><i id="bootBar"></i></div></div></div>
+<script type="module" src="src/i18n.js"></script>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

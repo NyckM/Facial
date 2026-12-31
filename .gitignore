@@ -1,0 +1,22 @@
+# What a person makes with Facial, and what the app downloads: never in the repository.
+avatars/
+clipes/
+exports/
+gnm_prediction/
+third_party/
+logs/
+settings.json
+models/*
+# Environments and builds
+.venv/
+.venv-gnm/
+build/
+dist/
+__pycache__/
+*.pyc
+web/_test*
+# Old helper scripts from before the app installed everything itself
+setup.bat
+setup_gnm.bat
+gnm_*.bat
+selftest_gnm.bat
