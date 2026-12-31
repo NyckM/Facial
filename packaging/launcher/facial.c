@@ -10,6 +10,9 @@
  *   Facial.exe --server    only run the server until this process is ended (used by the build's own test)
  *
  * The server's output goes to logs\facial.log.  Built with MinGW-w64: see packaging/build.py.
+ *
+ * Wide strings are printed with %ls, never %s: MinGW's own printf follows ISO C, where %s is a narrow string even
+ * in swprintf (Microsoft's reads it as wide), and a path cut at its first letter is what that mistake looks like.
  */
 #ifndef UNICODE
 #define UNICODE
@@ -37,17 +40,17 @@ enum { PT, EN, ZH };
 enum { T_OPENING, T_FAILED, T_MISSING, T_RUNNING, T_OPEN, T_QUIT, T_COUNT };
 static const wchar_t *TEXT[3][T_COUNT] = {
   { L"Abrindo o Facial\x2026",
-    L"O Facial n\xE3o conseguiu iniciar.\n\nO registro do que aconteceu est\xE1 em:\n%s",
+    L"O Facial n\xE3o conseguiu iniciar.\n\nO registro do que aconteceu est\xE1 em:\n%ls",
     L"Faltam arquivos do Facial (runtime\\python.exe).\nInstale o Facial de novo.",
     L"O Facial est\xE1 aberto no navegador.\nFeche esta janela para encerrar o Facial.",
     L"Abrir de novo", L"Encerrar" },
   { L"Opening Facial\x2026",
-    L"Facial could not start.\n\nThe log of what happened is in:\n%s",
+    L"Facial could not start.\n\nThe log of what happened is in:\n%ls",
     L"Files of Facial are missing (runtime\\python.exe).\nInstall Facial again.",
     L"Facial is open in the browser.\nClose this window to quit Facial.",
     L"Open again", L"Quit" },
   { L"\x6B63\x5728\x6253\x5F00 Facial\x2026",
-    L"Facial \x65E0\x6CD5\x542F\x52A8\x3002\n\n\x65E5\x5FD7\x6587\x4EF6\x4F4D\x4E8E\xFF1A\n%s",
+    L"Facial \x65E0\x6CD5\x542F\x52A8\x3002\n\n\x65E5\x5FD7\x6587\x4EF6\x4F4D\x4E8E\xFF1A\n%ls",
     L"\x7F3A\x5C11 Facial \x7684\x6587\x4EF6 (runtime\\python.exe)\x3002\n\x8BF7\x91CD\x65B0\x5B89\x88C5 Facial\x3002",
     L"Facial \x5DF2\x5728\x6D4F\x89C8\x5668\x4E2D\x6253\x5F00\x3002\n\x5173\x95ED\x6B64\x7A97\x53E3\x5373\x53EF\x9000\x51FA Facial\x3002",
     L"\x91CD\x65B0\x6253\x5F00", L"\x9000\x51FA" },
@@ -57,6 +60,7 @@ static int g_lang = EN;
 static wchar_t g_dir[MAX_PATH];                 /* where Facial.exe is */
 static HANDLE g_job = NULL, g_server = NULL;
 static HWND g_splash = NULL;
+static BOOL g_quiet = FALSE;                    /* --server: no message boxes, only exit codes */
 
 static const wchar_t *T(int id) { return TEXT[g_lang][id]; }
 
@@ -65,7 +69,7 @@ static int pick_language(void) {
   wchar_t path[MAX_PATH];
   char buf[2048];
   DWORD got = 0;
-  swprintf(path, MAX_PATH, L"%s\\settings.json", g_dir);
+  swprintf(path, MAX_PATH, L"%ls\\settings.json", g_dir);
   HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
   if (f != INVALID_HANDLE_VALUE) {
     ReadFile(f, buf, sizeof buf - 1, &got, NULL);
@@ -114,15 +118,15 @@ static BOOL port_open(void) {
  * when this launcher goes away, however that happens. */
 static BOOL start_server(void) {
   wchar_t python[MAX_PATH], logs[MAX_PATH], log[MAX_PATH], old[MAX_PATH], cmd[2 * MAX_PATH];
-  swprintf(python, MAX_PATH, L"%s\\runtime\\python.exe", g_dir);
+  swprintf(python, MAX_PATH, L"%ls\\runtime\\python.exe", g_dir);
   if (!PathFileExistsW(python)) {
-    MessageBoxW(NULL, T(T_MISSING), L"Facial", MB_ICONERROR);
+    if (!g_quiet) MessageBoxW(NULL, T(T_MISSING), L"Facial", MB_ICONERROR);
     return FALSE;
   }
-  swprintf(logs, MAX_PATH, L"%s\\logs", g_dir);
+  swprintf(logs, MAX_PATH, L"%ls\\logs", g_dir);
   CreateDirectoryW(logs, NULL);
-  swprintf(log, MAX_PATH, L"%s\\facial.log", logs);
-  swprintf(old, MAX_PATH, L"%s\\facial.anterior.log", logs);
+  swprintf(log, MAX_PATH, L"%ls\\facial.log", logs);
+  swprintf(old, MAX_PATH, L"%ls\\facial.anterior.log", logs);
   MoveFileExW(log, old, MOVEFILE_REPLACE_EXISTING);
   SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE};
   HANDLE out = CreateFileW(log, GENERIC_WRITE, FILE_SHARE_READ, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -143,7 +147,7 @@ static BOOL start_server(void) {
     info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     SetInformationJobObject(g_job, JobObjectExtendedLimitInformation, &info, sizeof info);
   }
-  swprintf(cmd, 2 * MAX_PATH, L"\"%s\" -m uvicorn app:app --app-dir server --host 127.0.0.1 --port %d", python, PORT);
+  swprintf(cmd, 2 * MAX_PATH, L"\"%ls\" -m uvicorn app:app --app-dir server --host 127.0.0.1 --port %d", python, PORT);
   STARTUPINFOW si;
   PROCESS_INFORMATION pi;
   ZeroMemory(&si, sizeof si);
@@ -168,7 +172,7 @@ static void stop_server(void) {
 
 static void say_failed(void) {
   wchar_t log[MAX_PATH], msg[2 * MAX_PATH];
-  swprintf(log, MAX_PATH, L"%s\\logs\\facial.log", g_dir);
+  swprintf(log, MAX_PATH, L"%ls\\logs\\facial.log", g_dir);
   swprintf(msg, 2 * MAX_PATH, T(T_FAILED), log);
   MessageBoxW(NULL, msg, L"Facial", MB_ICONERROR);
 }
@@ -244,7 +248,7 @@ static BOOL wait_ready(void) {
 /* ---- the app window: Edge or Chrome in app mode ---- */
 static BOOL from_app_paths(const wchar_t *exe, wchar_t *out) {
   wchar_t key[200];
-  swprintf(key, 200, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\%s", exe);
+  swprintf(key, 200, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\%ls", exe);
   HKEY roots[2] = {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
   for (int i = 0; i < 2; i++) {
     DWORD size = MAX_PATH * sizeof(wchar_t);
@@ -259,7 +263,7 @@ static BOOL find_browser(wchar_t *out) {
   for (int i = 0; i < 2; i++) {
     wchar_t base[MAX_PATH];
     if (GetEnvironmentVariableW(vars[i], base, MAX_PATH)) {
-      swprintf(out, MAX_PATH, L"%s\\Microsoft\\Edge\\Application\\msedge.exe", base);
+      swprintf(out, MAX_PATH, L"%ls\\Microsoft\\Edge\\Application\\msedge.exe", base);
       if (PathFileExistsW(out)) return TRUE;
     }
   }
@@ -282,10 +286,10 @@ static int app_window(void) {
   wchar_t browser[MAX_PATH], profile[MAX_PATH], local[MAX_PATH], cmd[4 * MAX_PATH];
   if (!find_browser(browser)) return 0;
   if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, 0, local))) return 0;
-  swprintf(profile, MAX_PATH, L"%s\\Facial", local);
+  swprintf(profile, MAX_PATH, L"%ls\\Facial", local);
   CreateDirectoryW(profile, NULL);
-  swprintf(profile, MAX_PATH, L"%s\\Facial\\janela", local);
-  swprintf(cmd, 4 * MAX_PATH, L"\"%s\" --app=%s --user-data-dir=\"%s\" --no-first-run --no-default-browser-check "
+  swprintf(profile, MAX_PATH, L"%ls\\Facial\\janela", local);
+  swprintf(cmd, 4 * MAX_PATH, L"\"%ls\" --app=%ls --user-data-dir=\"%ls\" --no-first-run --no-default-browser-check "
            L"--disable-background-mode --force_high_performance_gpu --window-size=1600,980", browser, URL, profile);
   STARTUPINFOW si;
   PROCESS_INFORMATION pi;
@@ -336,6 +340,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR args, int show) {
   GetModuleFileNameW(NULL, g_dir, MAX_PATH);
   PathRemoveFileSpecW(g_dir);
   SetCurrentDirectoryW(g_dir);
+  g_quiet = only_server;
   g_lang = pick_language();
   WSADATA wsa;
   WSAStartup(MAKEWORD(2, 2), &wsa);
