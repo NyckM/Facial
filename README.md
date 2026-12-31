@@ -1,6 +1,6 @@
 <p align="center"><img src="packaging/logo.png" width="84" alt="Facial"></p>
 <h1 align="center">Facial</h1>
-<p align="center">by <a href="https://www.instagram.com/bruxosdovfx">@bruxosdovfx</a></p>
+<p align="center">by @bruxosdovfx</p>
 <p align="center"><a href="#português">Português</a> · <a href="#english">English</a> · <a href="#中文">中文</a></p>
 
 <p align="center"><img src="docs/assets/carrossel/01.jpg" width="380" alt="A malha azul do Facial sobre o rosto de um ator"></p>
