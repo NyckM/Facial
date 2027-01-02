@@ -1105,7 +1105,7 @@ async def export_encode(job: str = Form(...), fps: float = Form(...), name: str 
         raise HTTPException(400, "nenhum quadro foi recebido para este vídeo")
     count = len(list(d.iterdir()))
     out = await run_in_threadpool(exporter.encode, d, EXPORTS / f"{name}.mp4", float(fps))
-    return dict(path=str(out), video=out.is_file(), url=f"/api/exports/{out.name}" if out.is_file() else None,
+    return dict(path=str(out), video=out.is_file(), url=f"/api/exports/{out.name}" if out.is_file() else None, file=out.name,
                 frames=count, fps=float(fps), seconds=round(count / float(fps), 2))
 
 
@@ -1176,7 +1176,8 @@ def tela_status():
     import settings
     import tela
     saved = settings.load()
-    return dict(tela.status(), prompt=saved.get("tela_prompt") or tela.PROMPT, args=saved.get("tela_args") or "")
+    return dict(tela.status(), prompt=saved.get("tela_prompt") or tela.PROMPT, videoPrompt=saved.get("tela_video_prompt") or tela.VIDEO_PROMPT,
+                args=saved.get("tela_args") or "")
 
 
 @app.post("/api/tela/install")
@@ -1199,38 +1200,66 @@ async def tela_install(job: str = Form("")):
     return state
 
 
+async def _tela_person(work: Path, ref: UploadFile | None, avatar: str) -> Path:
+    """The picture of the person for H3: the one sent (a frame of the clip, or a photo), else the project's base frame."""
+    if ref is not None:
+        suffix = Path(ref.filename or "").suffix.lower()
+        person = work / f"ref{suffix if suffix in ('.png', '.jpg', '.jpeg', '.webp') else '.png'}"
+        person.write_bytes(await ref.read())
+        return person
+    photo = avatar_dir(avatar) / "photo.png" if avatar else None
+    if photo is None or not photo.is_file():
+        raise HTTPException(400, "falta a imagem da pessoa: abra o clipe do projeto ao lado do avatar")
+    (work / "ref.png").write_bytes(photo.read_bytes())
+    return work / "ref.png"
+
+
+async def _tela_run(kind: str, guide_bytes: bytes, ref: UploadFile | None, avatar: str, width: int, height: int, frames: int, seed: int,
+                    prompt: str, args: str) -> dict:
+    from starlette.concurrency import run_in_threadpool
+    import settings
+    import tela
+    video = kind == "video"
+    ext = ".mp4" if video else ".png"
+    stamp = f"{int(time.time() * 1000):x}"
+    work = tela.HOME / "work" / stamp
+    work.mkdir(parents=True, exist_ok=True)
+    name = f"{re.sub(r'[^A-Za-z0-9_-]', '', avatar)[:60] or 'facial'}_h3_{stamp}{ext}"
+    t0 = time.time()
+    try:
+        (work / f"guide{ext}").write_bytes(guide_bytes)
+        person = await _tela_person(work, ref, avatar)
+        await run_in_threadpool(lambda: tela.render(person, work / f"guide{ext}", work / f"out{ext}", int(width), int(height), int(seed),
+                                                    prompt, args, frames=int(frames) if video else 1))
+        (EXPORTS / name).write_bytes((work / f"out{ext}").read_bytes())
+        default = tela.VIDEO_PROMPT if video else tela.PROMPT
+        settings.save({"tela_video_prompt" if video else "tela_prompt": prompt.strip() if prompt.strip() != default else "", "tela_args": args.strip()})
+    except RuntimeError as e:
+        raise HTTPException(500, str(e))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)               # the pictures of this one request
+    return dict(url=f"/api/exports/{name}", file=name, path=str(EXPORTS / name), seconds=round(time.time() - t0, 1), video=video)
+
+
 @app.post("/api/tela/render")
 async def tela_render(guide: UploadFile = File(...), ref: UploadFile | None = File(None), avatar: str = Form(""),
                       width: int = Form(768), height: int = Form(1024), seed: int = Form(0), prompt: str = Form(""),
                       args: str = Form("")):
-    """One picture from H3: the person of `ref` (a frame of the clip; without it, the project's base frame) in the pose
-    and expression of the blue GNM head in `guide`. Saved in exports/ as <project>_h3_<n>.png."""
-    from starlette.concurrency import run_in_threadpool
-    import settings
-    import tela
-    stamp = f"{int(time.time() * 1000):x}"
-    work = tela.HOME / "work" / stamp
-    work.mkdir(parents=True, exist_ok=True)
-    (work / "guide.png").write_bytes(await guide.read())
-    if ref is not None:
-        (work / "ref.png").write_bytes(await ref.read())
-    else:
-        photo = avatar_dir(avatar) / "photo.png" if avatar else None
-        if photo is None or not photo.is_file():
-            raise HTTPException(400, "falta a imagem da pessoa: abra o clipe do projeto ao lado do avatar")
-        (work / "ref.png").write_bytes(photo.read_bytes())
-    name = f"{re.sub(r'[^A-Za-z0-9_-]', '', avatar)[:60] or 'facial'}_h3_{stamp}.png"
-    t0 = time.time()
-    try:
-        await run_in_threadpool(lambda: tela.render(work / "ref.png", work / "guide.png", work / "out.png", int(width), int(height), int(seed),
-                                                    prompt, args))
-        (EXPORTS / name).write_bytes((work / "out.png").read_bytes())
-        settings.save({"tela_prompt": prompt.strip() if prompt.strip() != tela.PROMPT else "", "tela_args": args.strip()})
-    except RuntimeError as e:
-        raise HTTPException(500, str(e))
-    finally:
-        shutil.rmtree(work, ignore_errors=True)               # the three pictures of this one request
-    return dict(url=f"/api/exports/{name}", file=name, path=str(EXPORTS / name), seconds=round(time.time() - t0, 1))
+    """One picture from H3: the person of `ref` (a frame of the clip or a photo; without it, the project's base frame) in
+    the pose and expression of the blue GNM head in `guide`. Saved in exports/ as <project>_h3_<n>.png."""
+    return await _tela_run("image", await guide.read(), ref, avatar, width, height, 1, seed, prompt, args)
+
+
+@app.post("/api/tela/video")
+async def tela_video(guide: str = Form(...), ref: UploadFile | None = File(None), avatar: str = Form(""),
+                     width: int = Form(640), height: int = Form(640), frames: int = Form(...), seed: int = Form(0),
+                     prompt: str = Form(""), args: str = Form("")):
+    """A new take of the actor from H3: the person of `ref` performing what the blue GNM head does in the guide video
+    (`guide`: a file of exports/, recorded by the page from the edited take). Saved in exports/ as <project>_h3_<n>.mp4."""
+    source = EXPORTS / Path(guide).name
+    if source.suffix.lower() != ".mp4" or not source.is_file():
+        raise HTTPException(400, "o vídeo-guia não foi encontrado")
+    return await _tela_run("video", source.read_bytes(), ref, avatar, width, height, max(2, frames), seed, prompt, args)
 
 
 SPEECH_CONTROLS = {"jawOpen": ("jawOpen",), "pucker": ("pucker",), "funnel": ("funnel",), "stretch": ("stretchL", "stretchR"),

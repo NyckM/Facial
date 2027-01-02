@@ -395,7 +395,7 @@ html:lang(zh-CN) body { font-family: "Segoe UI Variable Text", "Segoe UI", "Micr
 /* face control with H3 */
 .h3-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
 .h3-pair figure { margin: 0; }
-.h3-pair img, .h3-empty { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: contain; border-radius: 10px; border: 1px solid var(--line); background: var(--chrome); }
+.h3-pair img, .h3-pair video, .h3-empty { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: contain; border-radius: 10px; border: 1px solid var(--line); background: var(--chrome); }
 .h3-pair figcaption { color: var(--muted); font-size: 12.5px; margin-top: 5px; }
 .h3-field { display: block; color: var(--muted); font-size: 12.5px; }
 .h3-field { margin-bottom: 10px; }
@@ -405,3 +405,7 @@ html:lang(zh-CN) body { font-family: "Segoe UI Variable Text", "Segoe UI", "Micr
 .h3-need { margin: 0 0 10px; padding: 0; list-style: none; color: var(--muted); }
 .h3-need li::before { content: "○  "; }
 .h3-need li.ok::before { content: "●  "; color: var(--ok, #6fcf97); }
+.h3-kind { display: inline-flex; margin: 4px 0 10px; }
+.h3-range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; color: var(--muted); font-size: 12.5px; }
+.h3-range input[type=number] { width: 72px; } .h3-range input, .h3-range select { background: var(--chrome); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; }
+.btn.small { padding: 4px 9px; font-size: 12.5px; }

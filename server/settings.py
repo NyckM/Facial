@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FILE = ROOT / "settings.json"
 DEFAULTS = {"gnm_device": "gpu", "avatar_size": "1280", "language": "auto"}
 CHOICES = {"gnm_device": ("gpu", "cpu"), "avatar_size": ("1280", "1920"), "language": ("auto", "pt", "en", "zh")}
-TEXTS = ("tela_prompt", "tela_args")                    # free text: what the H3 screen last asked Tela with
+TEXTS = ("tela_prompt", "tela_video_prompt", "tela_args")                    # free text: what the H3 screen last asked Tela with
 
 
 def load() -> dict:

@@ -109,4 +109,6 @@ export default [
   ['o Tela ainda não está instalado', 'Tela is not installed yet', 'Tela 尚未安装'],
   ['o Tela não gerou a imagem — {0}', 'Tela did not produce the picture — {0}', 'Tela 没有生成图片 — {0}'],
   ['falta a imagem da pessoa: abra o clipe do projeto ao lado do avatar', 'the picture of the person is missing: open the project\'s clip beside the avatar', '缺少人物图片：请在虚拟形象旁打开项目的片段'],
+  ['o Tela não gerou o vídeo — {0}', 'Tela did not produce the video — {0}', 'Tela 没有生成视频 — {0}'],
+  ['o vídeo-guia não foi encontrado', 'the guide video was not found', '找不到引导视频'],
 ];

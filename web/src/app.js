@@ -1808,7 +1808,9 @@ async function syncPeople() {
 // Face control with H3, through Tela (server/tela.py): the GNM head on stage is the guide, a frame of the clip is the
 // person, and MiniMax-H3 draws the person in that expression. The head stays on stage, with its sliders and handles;
 // the panel shows the guide that was sent and the picture that came back.
-async function guidePicture() {
+const H3_STATE = {kind: 'image', prompts: {}, args: null, side: 640, from: null, to: null, photo: null, guide: {}, result: {}};
+
+async function guidePicture(side = 1024) {
   const c = $('view'), was = {handles: S.handles, bg: renderer.background, wire: renderer.showWire, mode: S.mode};
   try {
     if (S.mode !== 'mannequin') setMode('mannequin');        // Google's blue head: what the Face Motion LoRA was shown
@@ -1821,7 +1823,7 @@ async function guidePicture() {
     await renderSorted(m.view, m.proj, 'mesh');
     // The whole stage when it is locked to the clip's camera (the guide then lines up with the clip's frame), else as seen.
     const r = S.clipRect || {x: 0, y: 0, w: c.width, h: c.height};
-    const k = Math.min(1, 1024 / Math.max(r.w, r.h)), out = document.createElement('canvas');
+    const k = Math.min(1, side / Math.max(r.w, r.h)), out = document.createElement('canvas');
     out.width = Math.max(256, Math.round(r.w * k / 32) * 32); out.height = Math.max(256, Math.round(r.h * k / 32) * 32);
     out.getContext('2d').drawImage(c, r.x, r.y, r.w, r.h, 0, 0, out.width, out.height);
     return {blob: await new Promise((res) => out.toBlob(res, 'image/png')), url: out.toDataURL('image/jpeg', 0.85), width: out.width, height: out.height};
@@ -1856,35 +1858,109 @@ async function openH3() {
     };
     return;
   }
-  const draw = (guide, result, note) => {
-    done(`<h3>Controle facial com H3</h3><p>Mexa a cabeça com os controles e as alças e gere: o H3 redesenha a pessoa do clipe nessa expressão.</p>` +
-      `<div class="h3-pair"><figure>${guide ? `<img src="${guide}" alt="">` : '<div class="h3-empty"></div>'}<figcaption>Guia: a cabeça do GNM</figcaption></figure>` +
-      `<figure>${result ? `<img src="${result.url}" alt="">` : '<div class="h3-empty"></div>'}<figcaption>${result ? `H3, em ${Math.round(result.seconds)} s` : 'Resultado do H3'}</figcaption></figure></div>` +
-      `<label class="h3-field">Pedido ao H3<textarea id="h3Prompt" rows="3">${escHtml($('h3Prompt')?.value || st.prompt)}</textarea></label>` +
-      `<label class="h3-field">Argumentos extras do Tela (opcional)<input id="h3Args" data-i18n="off" spellcheck="false" value="${escHtml($('h3Args')?.value ?? st.args)}"></label>` +
+  const H3 = H3_STATE, fps = TL.take?.fps || 30, last = Math.max(0, Math.round(TL.duration * fps) - 1), most = Math.round(10 * fps);
+  const keep = () => {
+    if (!$('h3Prompt')) return;
+    H3.prompts[H3.kind] = $('h3Prompt').value; H3.args = $('h3Args').value; H3.side = +$('h3Side').value;
+    if ($('h3From')) { H3.from = +$('h3From').value || 0; H3.to = +$('h3To').value || 0; }
+  };
+  const shown = (x) => !x ? '<div class="h3-empty"></div>' : x.video ? `<video src="${x.url}" controls loop muted playsinline></video>` : `<img src="${x.url}" alt="">`;
+  const draw = (note) => {
+    const video = H3.kind === 'video', res = H3.result[H3.kind], to = clamp(H3.to ?? last, 0, last), from = clamp(H3.from ?? 0, 0, to);
+    done(`<h3>Controle facial com H3</h3>` +
+      `<div class="seg h3-kind" role="radiogroup"><button role="radio" aria-checked="${!video}" data-kind="image">Imagem</button><button role="radio" aria-checked="${video}" data-kind="video">Vídeo</button></div>` +
+      `<p>${video ? 'Mude a atuação na linha do tempo (controles, alças, poses marcadas) e gere: o H3 refaz o trecho com a pessoa fazendo o que a cabeça azul faz. O enquadramento é o que está na tela.'
+                  : 'Mexa a cabeça com os controles e as alças e gere: o H3 redesenha a pessoa do clipe nessa expressão.'}</p>` +
+      `<div class="h3-pair"><figure>${shown(H3.guide[H3.kind])}<figcaption>Guia: a cabeça do GNM</figcaption></figure>` +
+      `<figure>${shown(res)}<figcaption>${res ? `H3, em ${Math.round(res.seconds)} s` : 'Resultado do H3'}</figcaption></figure></div>` +
+      (video ? `<div class="h3-range"><label>Do quadro <input id="h3From" type="number" min="0" max="${last}" value="${from}"></label><label>ao <input id="h3To" type="number" min="0" max="${last}" value="${to}"></label><span>no máximo ${most} quadros (10 s)</span></div>` : '') +
+      `<div class="h3-range"><span>${H3.photo ? `Pessoa: <b>${escHtml(H3.photo.name)}</b>` : 'Pessoa: o quadro do clipe que está na tela'}</span><button class="btn small" id="h3Pick">${H3.photo ? 'Voltar ao clipe' : 'Usar outra foto'}</button>` +
+      `<label>Lado maior <select id="h3Side">${[512, 640, 768, 1024].map((v) => `<option${v === H3.side ? ' selected' : ''}>${v}</option>`).join('')}</select></label></div>` +
+      `<label class="h3-field">Pedido ao H3<textarea id="h3Prompt" rows="${video ? 6 : 3}" data-i18n="off" spellcheck="false">${escHtml(H3.prompts[H3.kind] ?? (video ? st.videoPrompt : st.prompt))}</textarea></label>` +
+      `<label class="h3-field">Argumentos extras do Tela (opcional)<input id="h3Args" data-i18n="off" spellcheck="false" value="${escHtml(H3.args ?? st.args)}"></label>` +
       (note ? `<p class="error">${note}</p>` : '') +
-      `<div class="row"><button class="btn primary" id="h3Go">Gerar com o H3</button>${result ? `<a class="btn" href="${result.url}" download="${escHtml(result.file)}">Baixar</a>` : ''}</div>`);
+      `<div class="row"><button class="btn primary" id="h3Go">${video ? 'Gerar o vídeo com o H3' : 'Gerar com o H3'}</button>${res ? `<a class="btn" href="${res.url}" download="${escHtml(res.file)}">Baixar</a>` : ''}</div>`);
     $('note').classList.add('h3');                            // to the side, so the head being posed stays in view
     $('h3Go').onclick = generate;
+    for (const k of document.querySelectorAll('.h3-kind button')) k.onclick = () => { keep(); H3.kind = k.dataset.kind; draw(); };
+    $('h3Pick').onclick = () => { keep(); if (H3.photo) { H3.photo = null; draw(); } else $('h3Photo').click(); };
   };
-  let lastGuide = null, lastResult = null;
+  $('h3Photo').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) { keep(); H3.photo = f; draw(); } };
   const generate = async () => {
-    const prompt = $('h3Prompt').value, args = $('h3Args').value, began = performance.now();
-    const guide = await guidePicture();
-    lastGuide = guide.url;
-    const form = new FormData();
-    form.append('guide', guide.blob, 'guide.png');
-    const frame = $('driverFrame');
-    if (frame && frame.width > 8 && S.clipSource) form.append('ref', await new Promise((res) => frame.toBlob(res, 'image/png')), 'ref.png');
-    form.append('avatar', S.avatar.id); form.append('width', String(guide.width)); form.append('height', String(guide.height)); form.append('prompt', prompt); form.append('args', args);
-    const ticking = setInterval(() => say(progressHtml('O H3 está desenhando', 'o Tela carrega o modelo a cada imagem nesta versão', 0, (performance.now() - began) / 1000)), 500);
+    keep();
+    const video = H3.kind === 'video', began = performance.now(), form = new FormData();
+    let ticking = null;
     try {
-      lastResult = await (await api('/api/tela/render', {method: 'POST', body: form})).json();
-      clearInterval(ticking); draw(lastGuide, lastResult);
-    } catch (err) { clearInterval(ticking); draw(lastGuide, lastResult, escHtml(err.message)); }
-    const box = $('h3Prompt'); if (box) { box.value = prompt; $('h3Args').value = args; }
+      const frame = $('driverFrame');
+      if (H3.photo) form.append('ref', H3.photo, H3.photo.name);
+      else if (frame && frame.width > 8 && S.clipSource) form.append('ref', await new Promise((res) => frame.toBlob(res, 'image/png')), 'ref.png');
+      let guide;
+      if (video) {
+        guide = await guideVideo(H3.from ?? 0, H3.to ?? last, H3.side, say);
+        H3.guide.video = {url: guide.url, video: true};
+        form.append('guide', guide.file); form.append('frames', String(guide.frames));
+      } else {
+        guide = await guidePicture(H3.side);
+        H3.guide.image = {url: guide.url};
+        form.append('guide', guide.blob, 'guide.png');
+      }
+      form.append('avatar', S.avatar.id); form.append('width', String(guide.width)); form.append('height', String(guide.height));
+      form.append('prompt', H3.prompts[H3.kind] ?? ''); form.append('args', H3.args ?? '');
+      ticking = setInterval(() => say(progressHtml(video ? 'O H3 está gerando o vídeo' : 'O H3 está desenhando', 'o Tela carrega o modelo a cada pedido nesta versão', 0, (performance.now() - began) / 1000)), 500);
+      H3.result[H3.kind] = await (await api(video ? '/api/tela/video' : '/api/tela/render', {method: 'POST', body: form})).json();
+      clearInterval(ticking); draw();
+    } catch (err) { clearInterval(ticking); draw(escHtml(err.message)); }
   };
-  draw(null, null);
+  draw();
+}
+
+/** The take from frame `from` to `to`, played by the blue head and recorded as exports/<project>_h3_guia.mp4. */
+async function guideVideo(from, to, side, say) {
+  const c = $('view'), fps = TL.take?.fps || 30, last = Math.max(0, Math.round(TL.duration * fps) - 1);
+  from = clamp(Math.round(from), 0, last); to = clamp(Math.round(to), from, Math.min(last, from + Math.round(10 * fps) - 1));
+  const count = to - from + 1, job = `h3g-${Date.now().toString(36)}`, began = performance.now();
+  if (count < 2) throw new Error('O trecho precisa de pelo menos 2 quadros: abra uma tomada na linha do tempo.');
+  const was = {handles: S.handles, bg: renderer.background, wire: renderer.showWire, mode: S.mode, t: TL.t};
+  stopPlayback();
+  S.busy = true;
+  try {
+    if (S.mode !== 'mannequin') setMode('mannequin');
+    await ensureMannequin();
+    while (S.mannequinLoading) await new Promise((r) => setTimeout(r, 60));
+    S.handles = false; renderer.background = MANNEQUIN_PAPER; renderer.showWire = false;
+    const out = document.createElement('canvas'), ctx = out.getContext('2d');
+    let batch = new FormData(), inBatch = 0;
+    for (let f = from; f <= to; ++f) {
+      TL.t = Math.min(f / fps, TL.duration);
+      applyTimeline();
+      S.rig.dirty = true;
+      evaluatePose();
+      const m = currentMatrices();
+      await renderSorted(m.view, m.proj, 'mesh');
+      const r = S.clipRect || {x: 0, y: 0, w: c.width, h: c.height};
+      if (f === from) { const k = Math.min(1, side / Math.max(r.w, r.h)); out.width = Math.max(256, Math.round(r.w * k / 32) * 32); out.height = Math.max(256, Math.round(r.h * k / 32) * 32); }
+      ctx.drawImage(c, r.x, r.y, r.w, r.h, 0, 0, out.width, out.height);
+      batch.append('frames', await new Promise((res) => out.toBlob(res, 'image/jpeg', 0.95)), `${String(f - from).padStart(6, '0')}.jpg`);
+      if (++inBatch === 12 || f === to) {
+        batch.append('job', job);
+        await api('/api/exports/frames', {method: 'POST', body: batch});
+        batch = new FormData(); inBatch = 0;
+        say(progressHtml('Gravando a guia para o H3', `quadro ${f - from + 1} de ${count}`, (f - from + 1) / count, (performance.now() - began) / 1000));
+        await new Promise(requestAnimationFrame);
+      }
+    }
+    const form = new FormData();
+    form.append('job', job); form.append('fps', String(fps)); form.append('name', `${S.avatar.id}_h3_guia`);
+    const r = await (await api('/api/exports/encode', {method: 'POST', body: form})).json();
+    if (!r.video) throw new Error('Sem codificador de vídeo instalado: não há como montar a guia.');
+    return {file: r.file, url: `${r.url}?t=${Date.now()}`, width: out.width, height: out.height, frames: count};
+  } finally {
+    S.handles = was.handles; renderer.background = was.bg; renderer.showWire = was.wire;
+    TL.t = was.t; applyTimeline();
+    S.busy = false;
+    if (S.mode !== was.mode) setMode(was.mode);
+    renderStage();
+  }
 }
 
 // Speech from audio: the mouth of the mesh follows a recording (lipsync.js reads it from the sound). The take goes to
