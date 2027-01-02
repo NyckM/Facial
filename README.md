@@ -25,9 +25,9 @@ malha de cabeça com 17.821 vértices, com câmera e expressão.
 dentro do app, abra Configurações para baixar o rastreador (cerca de 2 GB, uma vez). Windows 10 ou 11, 64 bits; placa NVIDIA
 recomendada. O instalador ainda não tem assinatura digital, então o Windows pode pedir "Mais informações › Executar assim mesmo".
 
-É a primeira versão: olho fechado ainda fica borrado, por exemplo. O app está em português, inglês e chinês.
+O Facial é novo: olho fechado ainda fica borrado, por exemplo. O app está em português, inglês e chinês.
 
-**Em teste para a 1.5** (já no código, ainda fora do instalador): vários rostos no mesmo plano, cada um com a sua malha; fala
+**Novo na 1.5** (ainda em teste com material de verdade): vários rostos no mesmo plano, cada um com a sua malha; fala
 a partir de um áudio; controle facial e vídeo novo com o MiniMax-H3 pelo [Tela](https://github.com/sfumato-ai/tela); a animação em qualquer personagem
 (sculpt) por skin wrap; fps exato do vídeo.
 
@@ -46,9 +46,9 @@ Facial turns a video into a 3D mesh of the face, frame by frame. It uses Google'
 and, inside the app, open Settings to download the tracker (about 2 GB, once). Windows 10 or 11, 64-bit; an NVIDIA graphics card
 is recommended. The installer has no digital signature yet, so Windows may ask for "More info › Run anyway".
 
-It is the first version: closed eyes still come out blurred, for example. The app is in Portuguese, English and Chinese.
+Facial is new: closed eyes still come out blurred, for example. The app is in Portuguese, English and Chinese.
 
-**In testing for 1.5** (already in the code, not in the installer yet): several faces in one shot, each with its own mesh;
+**New in 1.5** (still being tested on real material): several faces in one shot, each with its own mesh;
 speech from an audio file; face control and a new video with MiniMax-H3 through [Tela](https://github.com/sfumato-ai/tela); the animation on any
 character (sculpt) by skin wrap; the video's exact fps.
 
@@ -65,9 +65,9 @@ Facial 把一段视频逐帧变成面部的 3D 网格。它使用 Google 的 GNM
 **安装：** 下载 [Facial-Setup.exe](https://github.com/NyckM/Facial/releases/latest/download/Facial-Setup.exe) 并安装，然后在应用的“设置”中下载跟踪器（约 2 GB，只需一次）。
 需要 Windows 10 或 11（64 位），建议使用 NVIDIA 显卡。安装包暂时没有数字签名，Windows 可能会提示“更多信息 › 仍要运行”。
 
-这是第一个版本：例如闭眼时仍会模糊。应用支持葡萄牙语、英语和中文。
+Facial 还很新：例如闭眼时仍会模糊。应用支持葡萄牙语、英语和中文。
 
-**1.5 测试中**（代码里已有，安装包里还没有）：同一镜头中的多张人脸，各有自己的网格；用音频驱动说话；通过
+**1.5 新功能**（仍在用真实素材测试）：同一镜头中的多张人脸，各有自己的网格；用音频驱动说话；通过
 [Tela](https://github.com/sfumato-ai/tela) 用 MiniMax-H3 控制面部并生成新视频；通过蒙皮包裹把动画传给任意角色（雕刻模型）；按视频的精确帧率读取。
 
 ---

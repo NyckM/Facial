@@ -54,6 +54,7 @@ jobs:
         shell: pwsh
         run: |
           C:\FacialTest\runtime\python.exe -c "import fastapi, uvicorn, numpy, scipy, PIL, onnxruntime, multipart; import sys; print(sys.version)"
+          C:\FacialTest\runtime\python.exe -c "import sys; sys.path.insert(0, r'C:\FacialTest\server'); import retarget, tela, settings, exporter; print('modules of 1.5 import')"
           if ($LASTEXITCODE -ne 0) { throw 'imports failed' }
           C:\FacialTest\runtime\python.exe -m venv $env:RUNNER_TEMP\venv-test
           if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
