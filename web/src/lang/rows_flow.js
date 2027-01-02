@@ -316,4 +316,5 @@ export default [
   ['O H3 está desenhando', 'H3 is drawing', 'H3 正在绘制'],
   ['o Tela carrega o modelo a cada imagem nesta versão', 'in this version Tela loads the model for every picture', '此版本中 Tela 每张图都要重新加载模型'],
   ['Baixar', 'Download', '下载'],
+  ['Argumentos extras do Tela (opcional)', 'Extra arguments for Tela (optional)', 'Tela 的额外参数（可选）'],
 ];

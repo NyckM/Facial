@@ -1861,6 +1861,7 @@ async function openH3() {
       `<div class="h3-pair"><figure>${guide ? `<img src="${guide}" alt="">` : '<div class="h3-empty"></div>'}<figcaption>Guia: a cabeça do GNM</figcaption></figure>` +
       `<figure>${result ? `<img src="${result.url}" alt="">` : '<div class="h3-empty"></div>'}<figcaption>${result ? `H3, em ${Math.round(result.seconds)} s` : 'Resultado do H3'}</figcaption></figure></div>` +
       `<label class="h3-field">Pedido ao H3<textarea id="h3Prompt" rows="3">${escHtml($('h3Prompt')?.value || st.prompt)}</textarea></label>` +
+      `<label class="h3-field">Argumentos extras do Tela (opcional)<input id="h3Args" data-i18n="off" spellcheck="false" value="${escHtml($('h3Args')?.value ?? st.args)}"></label>` +
       (note ? `<p class="error">${note}</p>` : '') +
       `<div class="row"><button class="btn primary" id="h3Go">Gerar com o H3</button>${result ? `<a class="btn" href="${result.url}" download="${escHtml(result.file)}">Baixar</a>` : ''}</div>`);
     $('note').classList.add('h3');                            // to the side, so the head being posed stays in view
@@ -1868,20 +1869,20 @@ async function openH3() {
   };
   let lastGuide = null, lastResult = null;
   const generate = async () => {
-    const prompt = $('h3Prompt').value, began = performance.now();
+    const prompt = $('h3Prompt').value, args = $('h3Args').value, began = performance.now();
     const guide = await guidePicture();
     lastGuide = guide.url;
     const form = new FormData();
     form.append('guide', guide.blob, 'guide.png');
     const frame = $('driverFrame');
     if (frame && frame.width > 8 && S.clipSource) form.append('ref', await new Promise((res) => frame.toBlob(res, 'image/png')), 'ref.png');
-    form.append('avatar', S.avatar.id); form.append('width', String(guide.width)); form.append('height', String(guide.height)); form.append('prompt', prompt);
+    form.append('avatar', S.avatar.id); form.append('width', String(guide.width)); form.append('height', String(guide.height)); form.append('prompt', prompt); form.append('args', args);
     const ticking = setInterval(() => say(progressHtml('O H3 está desenhando', 'o Tela carrega o modelo a cada imagem nesta versão', 0, (performance.now() - began) / 1000)), 500);
     try {
       lastResult = await (await api('/api/tela/render', {method: 'POST', body: form})).json();
       clearInterval(ticking); draw(lastGuide, lastResult);
     } catch (err) { clearInterval(ticking); draw(lastGuide, lastResult, escHtml(err.message)); }
-    const box = $('h3Prompt'); if (box) box.value = prompt;
+    const box = $('h3Prompt'); if (box) { box.value = prompt; $('h3Args').value = args; }
   };
   draw(null, null);
 }

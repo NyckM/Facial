@@ -1201,7 +1201,8 @@ async def tela_install(job: str = Form("")):
 
 @app.post("/api/tela/render")
 async def tela_render(guide: UploadFile = File(...), ref: UploadFile | None = File(None), avatar: str = Form(""),
-                      width: int = Form(768), height: int = Form(1024), seed: int = Form(0), prompt: str = Form("")):
+                      width: int = Form(768), height: int = Form(1024), seed: int = Form(0), prompt: str = Form(""),
+                      args: str = Form("")):
     """One picture from H3: the person of `ref` (a frame of the clip; without it, the project's base frame) in the pose
     and expression of the blue GNM head in `guide`. Saved in exports/ as <project>_h3_<n>.png."""
     from starlette.concurrency import run_in_threadpool
@@ -1222,8 +1223,9 @@ async def tela_render(guide: UploadFile = File(...), ref: UploadFile | None = Fi
     t0 = time.time()
     try:
         await run_in_threadpool(lambda: tela.render(work / "ref.png", work / "guide.png", work / "out.png", int(width), int(height), int(seed),
-                                                    prompt, settings.load().get("tela_args") or ""))
+                                                    prompt, args))
         (EXPORTS / name).write_bytes((work / "out.png").read_bytes())
+        settings.save({"tela_prompt": prompt.strip() if prompt.strip() != tela.PROMPT else "", "tela_args": args.strip()})
     except RuntimeError as e:
         raise HTTPException(500, str(e))
     finally:

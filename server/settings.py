@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FILE = ROOT / "settings.json"
 DEFAULTS = {"gnm_device": "gpu", "avatar_size": "1280", "language": "auto"}
 CHOICES = {"gnm_device": ("gpu", "cpu"), "avatar_size": ("1280", "1920"), "language": ("auto", "pt", "en", "zh")}
+TEXTS = ("tela_prompt", "tela_args")                    # free text: what the H3 screen last asked Tela with
 
 
 def load() -> dict:
@@ -27,16 +28,19 @@ def load() -> dict:
     try:
         saved = json.loads(FILE.read_text(encoding="utf-8"))
         out.update({k: v for k, v in saved.items() if k in CHOICES and v in CHOICES[k]})
+        out.update({k: v for k, v in saved.items() if k in TEXTS and isinstance(v, str)})
     except Exception:
         pass
     return out
 
 
 def save(patch: dict) -> dict:
+    texts = {k: v[:4000] for k, v in patch.items() if k in TEXTS and isinstance(v, str)}
+    patch = {k: v for k, v in patch.items() if k not in texts}
     bad = [k for k, v in patch.items() if k not in CHOICES or v not in CHOICES[k]]
     if bad:
         raise ValueError(f"configuração desconhecida: {', '.join(bad)}")
-    out = dict(load(), **patch)
+    out = dict(load(), **patch, **texts)
     FILE.write_text(json.dumps(out, indent=1), encoding="utf-8")
     return out
 

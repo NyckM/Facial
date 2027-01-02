@@ -8,8 +8,8 @@ Tela's own installer, into Facial's folder, and Tela's own `pull` fetches the we
                 --ref <actor's frame> --ref <blue head> --frames 1 --size WxH --seed N --prompt "..." -o out.png
 
 which is what Tela's README documents. Two things here are a first guess and are kept in settings.json so they can
-be corrected without touching the code: how the blue head is handed over (as a second --ref) and the prompt
-("tela_prompt"), and any extra arguments ("tela_args"). Tela also has a server mode that keeps the model loaded
+be corrected from the screen itself, without touching the code: the prompt ("tela_prompt"; the blue head is handed
+over as a second --ref and named there as <Picture 2>) and any extra arguments ("tela_args"). Tela also has a server mode that keeps the model loaded
 (tela serve); its request format is in Tela's docs/cli.md and is not used here yet, so every picture pays for
 loading the model again.
 
