@@ -28,7 +28,8 @@ recomendada. O instalador ainda não tem assinatura digital, então o Windows po
 É a primeira versão: olho fechado ainda fica borrado, por exemplo. O app está em português, inglês e chinês.
 
 **Em teste para a 1.5** (já no código, ainda fora do instalador): vários rostos no mesmo plano, cada um com a sua malha; fala
-a partir de um áudio; controle facial com o MiniMax-H3 pelo [Tela](https://github.com/sfumato-ai/tela); fps exato do vídeo.
+a partir de um áudio; controle facial e vídeo novo com o MiniMax-H3 pelo [Tela](https://github.com/sfumato-ai/tela); a animação em qualquer personagem
+(sculpt) por skin wrap; fps exato do vídeo.
 
 ## English
 
@@ -48,7 +49,8 @@ is recommended. The installer has no digital signature yet, so Windows may ask f
 It is the first version: closed eyes still come out blurred, for example. The app is in Portuguese, English and Chinese.
 
 **In testing for 1.5** (already in the code, not in the installer yet): several faces in one shot, each with its own mesh;
-speech from an audio file; face control with MiniMax-H3 through [Tela](https://github.com/sfumato-ai/tela); the video's exact fps.
+speech from an audio file; face control and a new video with MiniMax-H3 through [Tela](https://github.com/sfumato-ai/tela); the animation on any
+character (sculpt) by skin wrap; the video's exact fps.
 
 ## 中文
 
@@ -66,7 +68,7 @@ Facial 把一段视频逐帧变成面部的 3D 网格。它使用 Google 的 GNM
 这是第一个版本：例如闭眼时仍会模糊。应用支持葡萄牙语、英语和中文。
 
 **1.5 测试中**（代码里已有，安装包里还没有）：同一镜头中的多张人脸，各有自己的网格；用音频驱动说话；通过
-[Tela](https://github.com/sfumato-ai/tela) 用 MiniMax-H3 控制面部；按视频的精确帧率读取。
+[Tela](https://github.com/sfumato-ai/tela) 用 MiniMax-H3 控制面部并生成新视频；通过蒙皮包裹把动画传给任意角色（雕刻模型）；按视频的精确帧率读取。
 
 ---
 

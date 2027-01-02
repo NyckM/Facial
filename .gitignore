@@ -5,6 +5,7 @@ exports/
 gnm_prediction/
 third_party/
 tela/
+personagens/
 logs/
 settings.json
 models/*

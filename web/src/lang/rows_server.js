@@ -111,4 +111,13 @@ export default [
   ['falta a imagem da pessoa: abra o clipe do projeto ao lado do avatar', 'the picture of the person is missing: open the project\'s clip beside the avatar', '缺少人物图片：请在虚拟形象旁打开项目的片段'],
   ['o Tela não gerou o vídeo — {0}', 'Tela did not produce the video — {0}', 'Tela 没有生成视频 — {0}'],
   ['o vídeo-guia não foi encontrado', 'the guide video was not found', '找不到引导视频'],
+  // a character
+  ['formato não aceito: use .obj, .glb ou .stl', 'format not accepted: use .obj, .glb or .stl', '不支持的格式：请使用 .obj、.glb 或 .stl'],
+  ['o arquivo não tem uma malha de triângulos', 'the file has no triangle mesh', '文件中没有三角网格'],
+  ['só o .stl binário é aceito: exporte de novo como binário, ou como .obj', 'only binary .stl is accepted: export again as binary, or as .obj', '只支持二进制 .stl：请重新导出为二进制或 .obj'],
+  ['marque pelo menos 12 dos 53 pontos antes de ajustar', 'place at least 12 of the 53 points before fitting', '贴合前请至少标记 53 个点中的 12 个'],
+  ['personagem não encontrado', 'character not found', '找不到角色'],
+  ['ajuste o personagem antes de exportar', 'fit the character before exporting', '导出前请先贴合角色'],
+  ['a tomada não tem expressões para passar ao personagem', 'the take has no expressions to transfer to the character', '该镜头没有可传给角色的表情'],
+  ['não consegui ler a malha de {0}', 'could not read the mesh of {0}', '无法读取 {0} 的网格'],
 ];

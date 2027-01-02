@@ -151,6 +151,7 @@ Section "Uninstall"
     RMDir /r "$INSTDIR\third_party"
     RMDir /r "$INSTDIR\.venv-gnm"
     RMDir /r "$INSTDIR\tela"
+    RMDir /r "$INSTDIR\personagens"
     Delete "$INSTDIR\settings.json"
   keep_data:
   RMDir "$INSTDIR"

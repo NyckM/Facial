@@ -2,6 +2,7 @@
 // panel, handles, capture, and the timeline.
 
 import {GNMHeadModel, parseContainer} from '../vendor/gnm/GNMModel.js';
+import {openCharacter} from './character.js';
 import {SplatRenderer} from './splatRenderer.js';
 import {Deformer} from './deform.js';
 import {HeadRig} from './rig.js';
@@ -3665,6 +3666,7 @@ function bindChrome() {
     if (S.rig) { S.rig.bindWeight = 1; S.rig.dirty = true; }
   };
   $('h3Btn').onclick = openH3;
+  $('charBtn').onclick = () => openCharacter(() => (TL.take?.frames?.length && TL.take.active?.length ? {name: TL.take.name || S.avatar?.id || 'tomada', fps: TL.take.fps || 30, active: Array.from(TL.take.active), frames: TL.take.frames.map((f) => Array.from(f.e))} : null)).catch((err) => showNote(err.message));
   $('speechBtn').onclick = () => $('speechFile').click();
   $('speechFile').onchange = (e) => { speakFromAudio(e.target.files[0]); e.target.value = ''; };
   $('scriptBtn').onclick = async () => {

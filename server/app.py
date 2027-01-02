@@ -1262,6 +1262,140 @@ async def tela_video(guide: str = Form(...), ref: UploadFile | None = File(None)
     return await _tela_run("video", source.read_bytes(), ref, avatar, width, height, max(2, frames), seed, prompt, args)
 
 
+# ---- a character: the animation of a take on any sculpt (server/retarget.py) -------------------------
+CHARACTERS = ROOT / "personagens"
+
+
+def character_dir(char_id: str) -> Path:
+    d = CHARACTERS / re.sub(r"[^A-Za-z0-9_-]", "", char_id)[:80]
+    if not char_id or not (d / "mesh.npz").is_file():
+        raise HTTPException(404, "personagem não encontrado")
+    return d
+
+
+def _mesh_bytes(V: np.ndarray, F: np.ndarray) -> bytes:
+    return np.array([len(V), len(F)], np.uint32).tobytes() + V.astype(np.float32).tobytes() + F.astype(np.uint32).tobytes()
+
+
+@app.get("/api/characters")
+def characters():
+    out = []
+    for d in sorted(CHARACTERS.glob("*/meta.json")):
+        meta = json.loads(d.read_text(encoding="utf-8"))
+        marks = d.parent / "landmarks.json"
+        out.append(dict(meta, landmarks=len(json.loads(marks.read_text())) if marks.is_file() else 0, fitted=(d.parent / "fit.npz").is_file()))
+    return out
+
+
+@app.post("/api/characters")
+async def character_new(file: UploadFile = File(...)):
+    """Keeps a sculpt (.obj, .glb or binary .stl) as a character: its triangles, for the picker and the fit."""
+    from starlette.concurrency import run_in_threadpool
+    import retarget
+    name = Path(file.filename or "personagem").name
+    base = _slug(Path(name).stem) or "personagem"
+    char_id, k = base, 2
+    while (CHARACTERS / char_id).exists():
+        char_id, k = f"{base}-{k}", k + 1
+    d = CHARACTERS / char_id
+    d.mkdir(parents=True)
+    src = d / f"original{Path(name).suffix.lower()}"
+    src.write_bytes(await file.read())
+    try:
+        V, F = await run_in_threadpool(retarget.read_mesh, src)
+    except Exception as e:
+        shutil.rmtree(d, ignore_errors=True)                  # nothing of a file that could not be read is kept
+        raise HTTPException(400, str(e) if isinstance(e, ValueError) else f"não consegui ler a malha de {name}")
+    np.savez(d / "mesh.npz", V=V, F=F)
+    meta = dict(id=char_id, name=Path(name).stem, file=name, vertices=int(len(V)), triangles=int(len(F)))
+    (d / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    return meta
+
+
+@app.get("/api/characters/gnm/mesh")
+def character_gnm_mesh():
+    g = gnm()
+    return Response(_mesh_bytes(g.template, g.triangles[(g.component_id[g.triangles] == 0).all(1)]), media_type="application/octet-stream")
+
+
+@app.get("/api/characters/gnm/landmarks")
+def character_gnm_landmarks():
+    import retarget
+    g = gnm()
+    return dict(groups=[dict(name=name, ids=ids) for name, ids in retarget.GROUPS],
+                positions={str(v): g.template[v].round(5).tolist() for v in retarget.LANDMARKS})
+
+
+@app.get("/api/characters/{char_id}/mesh")
+def character_mesh(char_id: str):
+    m = np.load(character_dir(char_id) / "mesh.npz")
+    return Response(_mesh_bytes(m["V"], m["F"]), media_type="application/octet-stream")
+
+
+@app.get("/api/characters/{char_id}/landmarks")
+def character_landmarks(char_id: str):
+    f = character_dir(char_id) / "landmarks.json"
+    return json.loads(f.read_text()) if f.is_file() else {}
+
+
+@app.put("/api/characters/{char_id}/landmarks")
+def character_landmarks_put(char_id: str, marks: dict = Body(...)):
+    import retarget
+    clean = {str(int(k)): [float(x) for x in v][:3] for k, v in marks.items() if int(k) in retarget.LANDMARKS and len(v) == 3}
+    (character_dir(char_id) / "landmarks.json").write_text(json.dumps(clean), encoding="utf-8")
+    return dict(landmarks=len(clean))
+
+
+@app.post("/api/characters/{char_id}/fit")
+async def character_fit(char_id: str):
+    """Fits the GNM head to the sculpt by the picked points and ties the sculpt to the skin mask."""
+    from starlette.concurrency import run_in_threadpool
+    import retarget
+    d = character_dir(char_id)
+    marks = json.loads((d / "landmarks.json").read_text()) if (d / "landmarks.json").is_file() else {}
+    m = np.load(d / "mesh.npz")
+    g = gnm()
+
+    def work():
+        fitted = retarget.fit(g, m["V"], m["F"], {int(k): np.array(v) for k, v in marks.items()})
+        binding = retarget.bind(fitted, m["V"])
+        return fitted, binding
+    try:
+        fitted, binding = await run_in_threadpool(work)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    mask = fitted["mask"]
+    np.savez(d / "fit.npz", X=fitted["X"], size=fitted["size"], **{f"b_{k}": v for k, v in binding.items()})
+    return dict(fitted["stats"], moving=int(len(binding["vertex"])), vertices=int(len(m["V"])),
+                wire=dict(points=fitted["X"][mask["verts"]].astype(np.float32).round(5).reshape(-1).tolist(), edges=mask["edges"].reshape(-1).tolist()))
+
+
+@app.post("/api/characters/{char_id}/export")
+async def character_export(char_id: str, payload: dict = Body(...)):
+    """The take the page sends ({fps, active, frames: [[values]], rest?, name?}) on the character: exports/<name>.glb."""
+    from starlette.concurrency import run_in_threadpool
+    import retarget
+    d = character_dir(char_id)
+    if not (d / "fit.npz").is_file():
+        raise HTTPException(400, "ajuste o personagem antes de exportar")
+    g = gnm()
+    frames = np.array(payload.get("frames") or [], np.float64)
+    active = np.array(payload.get("active") or [], np.int64)
+    if frames.ndim != 2 or len(frames) < 1 or frames.shape[1] != len(active) or not len(active) or active.min() < 0 or active.max() >= g.expression_dim:
+        raise HTTPException(400, "a tomada não tem expressões para passar ao personagem")
+    m, f = np.load(d / "mesh.npz"), np.load(d / "fit.npz")
+    fitted = dict(X=f["X"], size=float(f["size"]), mask=retarget.skin_mask(g))
+    binding = {k[2:]: f[k] for k in f.files if k.startswith("b_")}
+    rest = payload.get("rest")
+    name = f"{_slug(str(payload.get('name') or 'tomada'))[:60] or 'tomada'}_{d.name}.glb"
+
+    def work():
+        anim = retarget.animate(g, fitted, binding, active, frames, int(rest) if rest is not None else None)
+        return retarget.write_glb(m["V"], m["F"], binding, anim, float(payload.get("fps") or 24), EXPORTS / name, d.name)
+    info = await run_in_threadpool(work)
+    return dict(info, file=name, url=f"/api/exports/{name}")
+
+
 SPEECH_CONTROLS = {"jawOpen": ("jawOpen",), "pucker": ("pucker",), "funnel": ("funnel",), "stretch": ("stretchL", "stretchR"),
                    "lipsPress": ("lipsPress",), "upperLipUp": ("upperLipUp",), "lowerLipDown": ("lowerLipDown",)}
 
