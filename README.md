@@ -27,6 +27,9 @@ recomendada. O instalador ainda não tem assinatura digital, então o Windows po
 
 É a primeira versão: olho fechado ainda fica borrado, por exemplo. O app está em português, inglês e chinês.
 
+**Em teste para a 1.5** (já no código, ainda fora do instalador): vários rostos no mesmo plano, cada um com a sua malha; fala
+a partir de um áudio; controle facial com o MiniMax-H3 pelo [Tela](https://github.com/sfumato-ai/tela); fps exato do vídeo.
+
 ## English
 
 Facial turns a video into a 3D mesh of the face, frame by frame. It uses Google's GNM: 729 tracked points and a head mesh of
@@ -44,6 +47,9 @@ is recommended. The installer has no digital signature yet, so Windows may ask f
 
 It is the first version: closed eyes still come out blurred, for example. The app is in Portuguese, English and Chinese.
 
+**In testing for 1.5** (already in the code, not in the installer yet): several faces in one shot, each with its own mesh;
+speech from an audio file; face control with MiniMax-H3 through [Tela](https://github.com/sfumato-ai/tela); the video's exact fps.
+
 ## 中文
 
 Facial 把一段视频逐帧变成面部的 3D 网格。它使用 Google 的 GNM：729 个跟踪点，以及包含 17,821 个顶点的头部网格，并带有摄像机和表情。
@@ -58,6 +64,9 @@ Facial 把一段视频逐帧变成面部的 3D 网格。它使用 Google 的 GNM
 需要 Windows 10 或 11（64 位），建议使用 NVIDIA 显卡。安装包暂时没有数字签名，Windows 可能会提示“更多信息 › 仍要运行”。
 
 这是第一个版本：例如闭眼时仍会模糊。应用支持葡萄牙语、英语和中文。
+
+**1.5 测试中**（代码里已有，安装包里还没有）：同一镜头中的多张人脸，各有自己的网格；用音频驱动说话；通过
+[Tela](https://github.com/sfumato-ai/tela) 用 MiniMax-H3 控制面部；按视频的精确帧率读取。
 
 ---
 
