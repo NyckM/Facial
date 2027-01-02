@@ -940,6 +940,47 @@ async function exportTextureVideo() {
  * Projects the key frames of the avatar's own clip onto the tracked mesh (skinmap.js), in the background, on a
  * video element of its own: the clip on screen and the timeline are not touched. Runs once per project a session.
  */
+/** Key frames for the eyes alone, on top of a project's own: see mapClipTexture. Returns {frames: the added frames,
+    desc: what every key frame (the project's, then the added) does to the probes of each region, or null when the
+    project's own already cover the eyes}. */
+function eyeKeys(take, keys) {
+  const none = {frames: [], desc: null};
+  if (!S.bank || !take?.frames?.length) return none;
+  const {meta, probes} = S.bank, R = meta.regions.length, P = meta.probes, D = P * 3, W = R * D, F = take.frames.length, act = take.active;
+  const eyes = meta.regions.map((name, r) => (/eye/.test(name) ? r : -1)).filter((r) => r >= 0);
+  if (!eyes.length) return none;
+  const m = S.model, sum = new Float32Array(m.numVertices * 3), holder = {model: m}, all = new Float64Array(F * W);
+  for (let f = 0; f < F; ++f) {
+    sum.fill(0);
+    const e = take.frames[f].e;
+    for (let k = 0; k < act.length; ++k) if (e[k]) HeadRig.prototype._accumulate.call(holder, sum, act[k], e[k]);
+    for (let r = 0; r < R; ++r) for (let p = 0; p < P; ++p) { const v = probes[r * P + p] * 3, o = (f * R + r) * D + p * 3; all[o] = sum[v]; all[o + 1] = sum[v + 1]; all[o + 2] = sum[v + 2]; }
+  }
+  const dist = (a, b, r) => { let d = 0; const oa = (a * R + r) * D, ob = (b * R + r) * D; for (let i = 0; i < D; ++i) { const x = all[oa + i] - all[ob + i]; d += x * x; } return Math.sqrt(d / P); };
+  const chosen = [...keys], added = [];
+  for (const r of eyes) {
+    for (let turn = 0; turn < 2; ++turn) {
+      let best = -1, bestD = 0;
+      const nearest = new Float64Array(F);
+      for (let f = 0; f < F; ++f) {
+        let d = Infinity;
+        for (const k of chosen) d = Math.min(d, dist(f, k, r));
+        nearest[f] = d;
+        if (d > bestD) { bestD = d; best = f; }
+      }
+      const usual = [...nearest].sort((a, b) => a - b)[Math.floor(F / 2)];
+      // Worth a key frame of its own: the lid's probes are, on average, over 0.6 mm from where any key frame has
+      // them, and clearly further than frames usually are.
+      if (best < 0 || bestD < 0.0006 || bestD < 3 * usual) break;
+      chosen.push(best); added.push(best);
+    }
+  }
+  if (!added.length) return none;
+  const desc = new Float64Array(chosen.length * W);
+  chosen.forEach((f, k) => desc.set(all.subarray(f * W, (f + 1) * W), k * W));
+  return {frames: added, desc};
+}
+
 async function mapClipTexture(again = false) {
   const skin = S.skin, take = TL.take, clip = take?.clip, id = S.avatar?.id;
   const keys = S.bank?.meta.sourceFrames || S.avatar?.info?.fit?.bank?.sourceFrames;
@@ -948,7 +989,14 @@ async function mapClipTexture(again = false) {
   skin.mapping = true;
   const began = performance.now();
   const alive = () => S.avatar?.id === id && S.skin === skin && TL.take === take;
-  const m = S.model, V = m.numVertices, K = keys.length, fps = take.fps;
+  const m = S.model, V = m.numVertices, fps = take.fps;
+  // The key frames were chosen for the whole face, and a blink is a small thing in a whole face: often none of them
+  // has the eyes closed, and then a closed lid has no picture of its own and comes out as a smooth guess. So each
+  // eye gets key frames of its own as well: the frames where that eye is furthest, in pose, from every key frame
+  // there is (eyeKeys). The skin then picks among all of them by its own measure (texDesc), as a texture from
+  // another video does; the Gaussians keep the project's key frames.
+  const extra = eyeKeys(take, keys);
+  const allKeys = keys.concat(extra.frames), K = allKeys.length;
   const clipVideo = document.createElement('video');
   clipVideo.muted = true; clipVideo.preload = 'auto'; clipVideo.playsInline = true;
   try {
@@ -970,7 +1018,7 @@ async function mapClipTexture(again = false) {
     let seen = 0;
     for (let k = 0; k < K; ++k) {
       if (!alive()) return;
-      let f = keys[k];
+      let f = allKeys[k];
       // The frame the browser really hands over, where it tells: a decoder may stop one frame short of a seek, and a
       // mesh of one frame under the picture of another paints lids and outlines in the wrong place.
       let shown = null;
@@ -1009,7 +1057,8 @@ async function mapClipTexture(again = false) {
     if (!alive()) return;
     const baseKey = Math.max(0, keys.indexOf(S.avatar.info?.fit?.base ?? keys[0]));
     finishSkinMap(skin, bank, K, baseKey, mouth, textured, true);
-    skin.source = 'clip'; skin.texDesc = null; renderer.texSel = renderer.texW = null;
+    skin.source = 'clip'; skin.texDesc = extra.desc; skin.texKeys = allKeys; skin.eyeKeys = extra.frames;
+    if (!extra.desc) renderer.texSel = renderer.texW = null;
     skin.ms = Math.round(performance.now() - began); skin.seen = Math.round(seen / K);
     updateSkinMix();
     syncTextureButtons();
