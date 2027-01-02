@@ -1805,6 +1805,87 @@ async function syncPeople() {
   for (const b of box.children) b.onclick = () => { if (b.dataset.id !== S.avatar?.id) loadAvatar(b.dataset.id).then(() => { if (S.avatar?.id === b.dataset.id) enterProject(); }).catch((err) => showNote(err.message)); };
 }
 
+// Face control with H3, through Tela (server/tela.py): the GNM head on stage is the guide, a frame of the clip is the
+// person, and MiniMax-H3 draws the person in that expression. The head stays on stage, with its sliders and handles;
+// the panel shows the guide that was sent and the picture that came back.
+async function guidePicture() {
+  const c = $('view'), was = {handles: S.handles, bg: renderer.background, wire: renderer.showWire, mode: S.mode};
+  try {
+    if (S.mode !== 'mannequin') setMode('mannequin');        // Google's blue head: what the Face Motion LoRA was shown
+    await ensureMannequin();
+    while (S.mannequinLoading) await new Promise((r) => setTimeout(r, 60));
+    S.handles = false; renderer.background = MANNEQUIN_PAPER; renderer.showWire = false;
+    S.rig.dirty = true;
+    evaluatePose();
+    const m = currentMatrices();
+    await renderSorted(m.view, m.proj, 'mesh');
+    // The whole stage when it is locked to the clip's camera (the guide then lines up with the clip's frame), else as seen.
+    const r = S.clipRect || {x: 0, y: 0, w: c.width, h: c.height};
+    const k = Math.min(1, 1024 / Math.max(r.w, r.h)), out = document.createElement('canvas');
+    out.width = Math.max(256, Math.round(r.w * k / 32) * 32); out.height = Math.max(256, Math.round(r.h * k / 32) * 32);
+    out.getContext('2d').drawImage(c, r.x, r.y, r.w, r.h, 0, 0, out.width, out.height);
+    return {blob: await new Promise((res) => out.toBlob(res, 'image/png')), url: out.toDataURL('image/jpeg', 0.85), width: out.width, height: out.height};
+  } finally {
+    S.handles = was.handles; renderer.background = was.bg; renderer.showWire = was.wire;
+    if (S.mode !== was.mode) setMode(was.mode);
+    renderStage();
+  }
+}
+
+async function openH3() {
+  const {say, done} = exportNote();
+  if (!S.avatar || !S.rig) return done('<p class="error">Abra antes um avatar.</p>');
+  let st;
+  try { st = await (await api('/api/tela')).json(); } catch (err) { return done(`<p class="error">${escHtml(err.message)}</p>`); }
+  if (!st.installed || !st.models || !st.faceLora) {
+    done(`<h3>Controle facial com H3</h3><p>Usa o <b>Tela</b>, um programa que roda o MiniMax-H3 sozinho, sem ComfyUI. Ele ainda não está completo nesta máquina:</p>` +
+      `<ul class="h3-need"><li class="${st.installed ? 'ok' : ''}">${st.installed ? 'Programa instalado' : 'Falta o programa'}</li><li class="${st.models ? 'ok' : ''}">${st.models ? 'H3 baixado' : 'Falta baixar o H3'}</li>` +
+      `<li class="${st.faceLora ? 'ok' : ''}">${st.faceLora ? 'LoRA de Face Motion baixado' : 'Falta o LoRA de Face Motion'}</li></ul>` +
+      `<p>A instalação roda o instalador oficial do Tela (github.com/sfumato-ai/tela) dentro da pasta do Facial e baixa os pesos: dezenas de GB, uma vez só.</p>` +
+      `<div class="row"><button class="btn primary" id="telaInstall">Instalar o Tela e o H3</button></div>`);
+    $('telaInstall').onclick = async () => {
+      const job = `tela-${Date.now().toString(36)}`, began = performance.now();
+      let finished = false;
+      (async () => { while (!finished) { try { const r = await fetch(`/api/jobs/${job}`); if (r.ok && !finished) { const j = await r.json(); say(progressHtml(`Etapa ${j.step || 1} de ${j.steps}: ${j.label}`, 'em andamento', j.fraction, (performance.now() - began) / 1000)); } } catch (_) { /* keep waiting */ } await new Promise((r) => setTimeout(r, 1000)); } })();
+      say(progressHtml('Instalando o Tela', 'em andamento', 0, 0));
+      try {
+        const form = new FormData(); form.append('job', job);
+        await api('/api/tela/install', {method: 'POST', body: form});
+        finished = true; openH3();
+      } catch (err) { finished = true; done(`<p class="error"><b>A instalação parou:</b> ${escHtml(err.message)}</p>`); }
+    };
+    return;
+  }
+  const draw = (guide, result, note) => {
+    done(`<h3>Controle facial com H3</h3><p>Mexa a cabeça com os controles e as alças e gere: o H3 redesenha a pessoa do clipe nessa expressão.</p>` +
+      `<div class="h3-pair"><figure>${guide ? `<img src="${guide}" alt="">` : '<div class="h3-empty"></div>'}<figcaption>Guia: a cabeça do GNM</figcaption></figure>` +
+      `<figure>${result ? `<img src="${result.url}" alt="">` : '<div class="h3-empty"></div>'}<figcaption>${result ? `H3, em ${Math.round(result.seconds)} s` : 'Resultado do H3'}</figcaption></figure></div>` +
+      `<label class="h3-field">Pedido ao H3<textarea id="h3Prompt" rows="3">${escHtml($('h3Prompt')?.value || st.prompt)}</textarea></label>` +
+      (note ? `<p class="error">${note}</p>` : '') +
+      `<div class="row"><button class="btn primary" id="h3Go">Gerar com o H3</button>${result ? `<a class="btn" href="${result.url}" download="${escHtml(result.file)}">Baixar</a>` : ''}</div>`);
+    $('note').classList.add('h3');                            // to the side, so the head being posed stays in view
+    $('h3Go').onclick = generate;
+  };
+  let lastGuide = null, lastResult = null;
+  const generate = async () => {
+    const prompt = $('h3Prompt').value, began = performance.now();
+    const guide = await guidePicture();
+    lastGuide = guide.url;
+    const form = new FormData();
+    form.append('guide', guide.blob, 'guide.png');
+    const frame = $('driverFrame');
+    if (frame && frame.width > 8 && S.clipSource) form.append('ref', await new Promise((res) => frame.toBlob(res, 'image/png')), 'ref.png');
+    form.append('avatar', S.avatar.id); form.append('width', String(guide.width)); form.append('height', String(guide.height)); form.append('prompt', prompt);
+    const ticking = setInterval(() => say(progressHtml('O H3 está desenhando', 'o Tela carrega o modelo a cada imagem nesta versão', 0, (performance.now() - began) / 1000)), 500);
+    try {
+      lastResult = await (await api('/api/tela/render', {method: 'POST', body: form})).json();
+      clearInterval(ticking); draw(lastGuide, lastResult);
+    } catch (err) { clearInterval(ticking); draw(lastGuide, lastResult, escHtml(err.message)); }
+    const box = $('h3Prompt'); if (box) box.value = prompt;
+  };
+  draw(null, null);
+}
+
 // Speech from audio: the mouth of the mesh follows a recording (lipsync.js reads it from the sound). The take goes to
 // the timeline like any other, and the audio plays along with it.
 const SPEECH = {audio: null, url: null, take: null};
@@ -3506,6 +3587,7 @@ function bindChrome() {
     TL.take = null; S.rig?.clearTracked(); $('clearTakeBtn').hidden = true; TL.dirty = true;
     if (S.rig) { S.rig.bindWeight = 1; S.rig.dirty = true; }
   };
+  $('h3Btn').onclick = openH3;
   $('speechBtn').onclick = () => $('speechFile').click();
   $('speechFile').onchange = (e) => { speakFromAudio(e.target.files[0]); e.target.value = ''; };
   $('scriptBtn').onclick = async () => {

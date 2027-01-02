@@ -1170,6 +1170,67 @@ def expression_script():
     return script.build_take(gnm(), Samplers(sp), script.load_controls(MODELS))
 
 
+@app.get("/api/tela")
+def tela_status():
+    """Tela (MiniMax-H3 without ComfyUI): installed or not, and the prompt pictures are asked with."""
+    import settings
+    import tela
+    saved = settings.load()
+    return dict(tela.status(), prompt=saved.get("tela_prompt") or tela.PROMPT, args=saved.get("tela_args") or "")
+
+
+@app.post("/api/tela/install")
+async def tela_install(job: str = Form("")):
+    """Installs Tela with its own installer, has it download MiniMax-H3, and fetches the Face Motion LoRA."""
+    from starlette.concurrency import run_in_threadpool
+    import tela
+    job = re.sub(r"[^A-Za-z0-9_-]", "", job)[:64]
+    progress = job_progress(job, tela.STEPS)
+    tail: list[str] = []
+    try:
+        state = await run_in_threadpool(lambda: tela.install(progress, lambda line: (tail.append(line), tail.__delitem__(slice(0, -8)))))
+    except RuntimeError as e:
+        message = f"{e}" + (" — " + " | ".join(tail[-4:]) if tail else "")
+        if job:
+            JOBS[job].update(state="error", message=message, updated=time.time())
+        raise HTTPException(500, message[:900])
+    if job:
+        JOBS[job].update(state="done", fraction=1.0, updated=time.time())
+    return state
+
+
+@app.post("/api/tela/render")
+async def tela_render(guide: UploadFile = File(...), ref: UploadFile | None = File(None), avatar: str = Form(""),
+                      width: int = Form(768), height: int = Form(1024), seed: int = Form(0), prompt: str = Form("")):
+    """One picture from H3: the person of `ref` (a frame of the clip; without it, the project's base frame) in the pose
+    and expression of the blue GNM head in `guide`. Saved in exports/ as <project>_h3_<n>.png."""
+    from starlette.concurrency import run_in_threadpool
+    import settings
+    import tela
+    stamp = f"{int(time.time() * 1000):x}"
+    work = tela.HOME / "work" / stamp
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "guide.png").write_bytes(await guide.read())
+    if ref is not None:
+        (work / "ref.png").write_bytes(await ref.read())
+    else:
+        photo = avatar_dir(avatar) / "photo.png" if avatar else None
+        if photo is None or not photo.is_file():
+            raise HTTPException(400, "falta a imagem da pessoa: abra o clipe do projeto ao lado do avatar")
+        (work / "ref.png").write_bytes(photo.read_bytes())
+    name = f"{re.sub(r'[^A-Za-z0-9_-]', '', avatar)[:60] or 'facial'}_h3_{stamp}.png"
+    t0 = time.time()
+    try:
+        await run_in_threadpool(lambda: tela.render(work / "ref.png", work / "guide.png", work / "out.png", int(width), int(height), int(seed),
+                                                    prompt, settings.load().get("tela_args") or ""))
+        (EXPORTS / name).write_bytes((work / "out.png").read_bytes())
+    except RuntimeError as e:
+        raise HTTPException(500, str(e))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)               # the three pictures of this one request
+    return dict(url=f"/api/exports/{name}", file=name, path=str(EXPORTS / name), seconds=round(time.time() - t0, 1))
+
+
 SPEECH_CONTROLS = {"jawOpen": ("jawOpen",), "pucker": ("pucker",), "funnel": ("funnel",), "stretch": ("stretchL", "stretchR"),
                    "lipsPress": ("lipsPress",), "upperLipUp": ("upperLipUp",), "lowerLipDown": ("lowerLipDown",)}
 

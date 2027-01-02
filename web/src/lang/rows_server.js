@@ -97,4 +97,16 @@ export default [
   ['não consegui carregar o compilador de shaders (dxcompiler.dll) de que a GPU precisa.', 'could not load the shader compiler (dxcompiler.dll) that the GPU needs.', '无法加载 GPU 所需的着色器编译器 (dxcompiler.dll)。'],
   ['a malha não aparece no quadro: nada a refinar', 'the mesh does not appear in the frame: nothing to refine', '网格没有出现在画面中：无可精修'],
   ['configuração desconhecida: {0}', 'unknown setting: {0}', '未知设置：{0}'],
+  // Tela (MiniMax-H3)
+  ['Instalando o Tela (instalador oficial de github.com/sfumato-ai/tela)', 'Installing Tela (official installer from github.com/sfumato-ai/tela)', '正在安装 Tela（来自 github.com/sfumato-ai/tela 的官方安装程序）'],
+  ['Baixando o MiniMax-H3 pelo Tela (dezenas de GB, só na primeira vez)', 'Downloading MiniMax-H3 through Tela (tens of GB, first time only)', '正在通过 Tela 下载 MiniMax-H3（几十 GB，仅首次）'],
+  ['Baixando o LoRA de Face Motion', 'Downloading the Face Motion LoRA', '正在下载 Face Motion LoRA'],
+  ['o instalador do Tela não terminou. Há internet? As últimas linhas dizem onde parou.', 'Tela\'s installer did not finish. Is there internet? The last lines say where it stopped.', 'Tela 安装程序没有完成。网络正常吗？最后几行说明了停在哪里。'],
+  ['o instalador do Tela não terminou. Há internet? As últimas linhas dizem onde parou. — {0}', 'Tela\'s installer did not finish. Is there internet? The last lines say where it stopped. — {0}', 'Tela 安装程序没有完成。网络正常吗？最后几行说明了停在哪里。— {0}'],
+  ['o Tela não conseguiu baixar o MiniMax-H3 (tela pull ref2va). As últimas linhas dizem por quê.', 'Tela could not download MiniMax-H3 (tela pull ref2va). The last lines say why.', 'Tela 无法下载 MiniMax-H3（tela pull ref2va）。最后几行说明了原因。'],
+  ['o Tela não conseguiu baixar o MiniMax-H3 (tela pull ref2va). As últimas linhas dizem por quê. — {0}', 'Tela could not download MiniMax-H3 (tela pull ref2va). The last lines say why. — {0}', 'Tela 无法下载 MiniMax-H3（tela pull ref2va）。最后几行说明了原因。— {0}'],
+  ['não consegui baixar o LoRA de Face Motion de huggingface.co ({0}). Baixe {1} e ponha em {2}', 'could not download the Face Motion LoRA from huggingface.co ({0}). Download {1} and put it in {2}', '无法从 huggingface.co 下载 Face Motion LoRA（{0}）。请下载 {1} 并放到 {2}'],
+  ['o Tela ainda não está instalado', 'Tela is not installed yet', 'Tela 尚未安装'],
+  ['o Tela não gerou a imagem — {0}', 'Tela did not produce the picture — {0}', 'Tela 没有生成图片 — {0}'],
+  ['falta a imagem da pessoa: abra o clipe do projeto ao lado do avatar', 'the picture of the person is missing: open the project\'s clip beside the avatar', '缺少人物图片：请在虚拟形象旁打开项目的片段'],
 ];

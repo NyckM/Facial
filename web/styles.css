@@ -391,3 +391,15 @@ html:lang(zh-CN) body { font-family: "Segoe UI Variable Text", "Segoe UI", "Micr
 .people-pick .person:focus-visible { outline: 2px solid var(--rig); outline-offset: 2px; }
 .person-job { border-left: 3px solid var(--who); padding: 2px 0 2px 12px; margin: 12px 0; }
 .person-job > b { color: var(--who); }
+
+/* face control with H3 */
+.h3-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+.h3-pair figure { margin: 0; }
+.h3-pair img, .h3-empty { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: contain; border-radius: 10px; border: 1px solid var(--line); background: var(--chrome); }
+.h3-pair figcaption { color: var(--muted); font-size: 12.5px; margin-top: 5px; }
+.h3-field { display: block; color: var(--muted); font-size: 12.5px; }
+.h3-field textarea { display: block; width: 100%; margin-top: 5px; background: var(--chrome); color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; font-size: 13px; resize: vertical; }
+.note.h3 { left: 12px; transform: none; width: min(430px, calc(50% - 24px)); max-height: calc(100% - 44px); overflow: auto; }
+.h3-need { margin: 0 0 10px; padding: 0; list-style: none; color: var(--muted); }
+.h3-need li::before { content: "○  "; }
+.h3-need li.ok::before { content: "●  "; color: var(--ok, #6fcf97); }

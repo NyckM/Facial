@@ -150,6 +150,7 @@ Section "Uninstall"
     RMDir /r "$INSTDIR\models"
     RMDir /r "$INSTDIR\third_party"
     RMDir /r "$INSTDIR\.venv-gnm"
+    RMDir /r "$INSTDIR\tela"
     Delete "$INSTDIR\settings.json"
   keep_data:
   RMDir "$INSTDIR"

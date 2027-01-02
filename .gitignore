@@ -4,6 +4,7 @@ clipes/
 exports/
 gnm_prediction/
 third_party/
+tela/
 logs/
 settings.json
 models/*
