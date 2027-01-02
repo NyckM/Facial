@@ -1170,6 +1170,34 @@ def expression_script():
     return script.build_take(gnm(), Samplers(sp), script.load_controls(MODELS))
 
 
+SPEECH_CONTROLS = {"jawOpen": ("jawOpen",), "pucker": ("pucker",), "funnel": ("funnel",), "stretch": ("stretchL", "stretchR"),
+                   "lipsPress": ("lipsPress",), "upperLipUp": ("upperLipUp",), "lowerLipDown": ("lowerLipDown",)}
+
+
+@app.post("/api/speech/take")
+def speech_take(payload: dict = Body(...)):
+    """A take from speech: the page analyses the audio (web/src/lipsync.js) and sends, for each frame, how much of
+    each mouth control (SPEECH_CONTROLS) the sound asks for; this turns them into the take the timeline plays, on
+    the rig's own controls. payload: {fps, name, frames: [{jawOpen, pucker, funnel, stretch, lipsPress, ...}]}."""
+    import script
+    controls = script.load_controls(MODELS)
+    g = gnm()
+    frames = payload.get("frames") or []
+    if not frames or len(frames) > 20000:
+        raise HTTPException(400, "nenhum quadro de fala foi enviado")
+    E = np.zeros((len(frames), len(g.expression_names)), np.float64)
+    for f, frame in enumerate(frames):
+        for name, parts in SPEECH_CONTROLS.items():
+            w = float(frame.get(name, 0) or 0)
+            if w:
+                for part in parts:
+                    c = controls[part]
+                    E[f, np.asarray(c["index"], int)] += np.asarray(c["value"], float) * w
+    active = np.nonzero(np.abs(E).max(0) > 1e-6)[0]
+    return {"name": str(payload.get("name") or "Fala")[:80], "fps": float(payload.get("fps") or 24), "active": active.tolist(),
+            "frames": [{"e": [round(float(x), 4) for x in row]} for row in E[:, active]], "neutralBase": True, "speech": True}
+
+
 @app.get("/api/avatars/{avatar_id}/takes")
 def list_takes(avatar_id: str):
     d = avatar_dir(avatar_id) / "takes"

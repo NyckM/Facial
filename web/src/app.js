@@ -12,6 +12,7 @@ import {vertexNormals, mapFrame, matchColours, fillSkin, blendSkin} from './skin
 import {project, clamp, smoothstep, multiply} from './math.js';
 import {getLang, setLang, browserLang, onLang, t as tr} from './i18n.js';
 import {measureFps} from './clipfps.js';
+import {decodeAudio, analyse as analyseSpeech} from './lipsync.js';
 const NUMBER_LOCALE = {pt: 'pt-BR', en: 'en-US', zh: 'zh-CN'};
 
 const $ = (id) => document.getElementById(id);
@@ -1755,6 +1756,49 @@ async function syncPeople() {
   for (const b of box.children) b.onclick = () => { if (b.dataset.id !== S.avatar?.id) loadAvatar(b.dataset.id).then(() => { if (S.avatar?.id === b.dataset.id) enterProject(); }).catch((err) => showNote(err.message)); };
 }
 
+// Speech from audio: the mouth of the mesh follows a recording (lipsync.js reads it from the sound). The take goes to
+// the timeline like any other, and the audio plays along with it.
+const SPEECH = {audio: null, url: null, take: null};
+
+async function speakFromAudio(file) {
+  if (!file || !S.rig) return;
+  const {say, done} = exportNote();
+  try {
+    say('<p>Lendo o áudio…</p>');
+    const {samples, rate} = await decodeAudio(file);
+    if (samples.length < rate * 0.3) throw new Error('O áudio é curto demais.');
+    const fps = 24;
+    const speech = analyseSpeech(samples, rate, fps);
+    const take = await (await api('/api/speech/take', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({fps, name: file.name.replace(/\.[^.]+$/, ''), frames: speech.frames})})).json();
+    stopPlayback();
+    S.rig.resetAuthored();
+    setTake(take);
+    applyTimeline();
+    if (SPEECH.url) URL.revokeObjectURL(SPEECH.url);
+    SPEECH.url = URL.createObjectURL(file);
+    SPEECH.audio = new Audio(SPEECH.url);
+    SPEECH.take = take;
+    const closed = (speech.kinds.match(/P+/g) || []).length;
+    done(`<h3>Fala pronta</h3><p><b>${escHtml(file.name)}</b>: ${speech.seconds.toFixed(1)} s, ${take.frames.length} quadros na linha do tempo, ${closed} fechamentos de lábios. ` +
+      `Reproduza: o áudio toca junto. A boca é lida do som (vogais pela ressonância, "s", "ch", "f" pelo chiado, "p", "b", "m" pelo silêncio e pelo que vem em volta), sem dicionário.</p>` +
+      `<p>É a primeira versão: acerta melhor em voz limpa, sem música nem outra pessoa falando por cima.</p>`);
+  } catch (err) { done(`<p class="error">Não consegui ler a fala deste áudio: ${escHtml(err.message || String(err))}</p>`); }
+}
+
+// The audio of a speech take follows the timeline: plays while it plays, from where it is.
+function syncSpeechAudio() {
+  const a = SPEECH.audio;
+  if (a) {
+    const mine = TL.take === SPEECH.take && TL.playing;
+    if (mine && a.paused) { a.currentTime = Math.min(TL.t, Math.max(0, (a.duration || TL.t) - 0.01)); a.play().catch(() => {}); }
+    else if (!mine && !a.paused) a.pause();
+    else if (mine && Math.abs(a.currentTime - TL.t) > 0.2) a.currentTime = TL.t;
+  }
+  requestAnimationFrame(syncSpeechAudio);
+}
+requestAnimationFrame(syncSpeechAudio);
+
 // The interface language: Configurações keeps it in settings.json ("auto" follows the browser), i18n.js applies it.
 function syncLanguage() {
   const saved = S.settings?.language;
@@ -3413,6 +3457,8 @@ function bindChrome() {
     TL.take = null; S.rig?.clearTracked(); $('clearTakeBtn').hidden = true; TL.dirty = true;
     if (S.rig) { S.rig.bindWeight = 1; S.rig.dirty = true; }
   };
+  $('speechBtn').onclick = () => $('speechFile').click();
+  $('speechFile').onchange = (e) => { speakFromAudio(e.target.files[0]); e.target.value = ''; };
   $('scriptBtn').onclick = async () => {
     if (!S.rig) return;
     try {

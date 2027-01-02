@@ -270,6 +270,16 @@ export default [
   ['Não consegui carregar o roteiro: {0}', 'Could not load the script: {0}', '无法加载脚本：{0}'],
   ['Manequim sem a textura de linhas ({0}); reabra o Studio com internet para baixar.', 'Mannequin without the line texture ({0}); reopen Facial with an internet connection to download it.', '人台缺少线条贴图（{0}）；请联网后重新打开 Facial 以下载。'],
 
+  // speech from audio
+  ['Falar com um áudio', 'Speak with an audio', '用音频驱动说话'],
+  ['Abra um áudio (ou um vídeo com som): a boca da malha fala junto, lida do próprio som. Sem dicionário, em qualquer idioma.', 'Open an audio (or a video with sound): the mouth of the mesh speaks along, read from the sound itself. No dictionary, in any language.', '打开一段音频（或带声音的视频）：网格的嘴会跟着说话，直接从声音中读取。无需词典，适用于任何语言。'],
+  ['Lendo o áudio…', 'Reading the audio…', '正在读取音频…'],
+  ['O áudio é curto demais.', 'The audio is too short.', '音频太短。'],
+  ['Fala pronta', 'Speech ready', '说话动画已生成'],
+  ['<b>{0}</b>: {#1} s, {#2} quadros na linha do tempo, {#3} fechamentos de lábios. Reproduza: o áudio toca junto. A boca é lida do som (vogais pela ressonância, "s", "ch", "f" pelo chiado, "p", "b", "m" pelo silêncio e pelo que vem em volta), sem dicionário.', '<b>{0}</b>: {1} s, {2} frames on the timeline, {3} lip closures. Play it: the audio plays along. The mouth is read from the sound (vowels by resonance, "s", "sh", "f" by the hiss, "p", "b", "m" by the silence and what surrounds it), with no dictionary.', '<b>{0}</b>：{1} 秒，时间轴上 {2} 帧，{3} 次闭唇。播放时音频会同步播放。嘴型直接从声音中读取（元音看共振，“s”“sh”“f”看摩擦声，“p”“b”“m”看静音及其前后），无需词典。'],
+  ['É a primeira versão: acerta melhor em voz limpa, sem música nem outra pessoa falando por cima.', 'It is the first version: it does best on a clean voice, with no music and nobody else talking over it.', '这是第一个版本：在干净的人声上效果最好，不要有音乐或其他人同时说话。'],
+  ['Não consegui ler a fala deste áudio: {0}', 'Could not read the speech of this audio: {0}', '无法读取此音频中的语音：{0}'],
+
   // controls
   ['Mandíbula', 'Jaw', '下颌'], ['Sorriso', 'Smile', '微笑'], ['Cantos para baixo', 'Corners down', '嘴角向下'],
   ['Esticar os lábios', 'Stretch the lips', '拉伸嘴唇'], ['Bico', 'Pucker', '嘟嘴'], ['Boca em O', 'Mouth in an O', 'O 形嘴'],
