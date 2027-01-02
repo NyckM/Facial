@@ -374,3 +374,20 @@ main { grid-template-columns: 236px minmax(0, 1fr) 344px; }
 .lang-pick { appearance: none; background: var(--chrome); color: inherit; border: 1.5px solid var(--line); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
 .lang-pick:focus-visible { outline: 2px solid var(--rig); outline-offset: 2px; }
 html:lang(zh-CN) body { font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif; }
+
+/* several people in one shot */
+.check.many { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; cursor: pointer; }
+.check.many small { display: block; color: var(--muted); font-weight: 400; margin-top: 2px; }
+.people { display: flex; gap: 6px; margin-left: 12px; }
+.people button, .cast i { border: 1.5px solid var(--who); color: var(--who); background: none; border-radius: 999px; padding: 3px 11px; font: inherit; font-size: 12.5px; font-weight: 600; font-style: normal; cursor: pointer; }
+.people button[aria-checked="true"] { background: var(--who); color: #12131a; }
+.cast { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.cast i { padding: 1px 8px; font-size: 11.5px; cursor: default; }
+.people-pick { display: flex; flex-wrap: wrap; gap: 12px; margin: 14px 0; }
+.people-pick .person { all: unset; cursor: pointer; width: 116px; border-radius: 12px; border: 2px solid var(--line); overflow: hidden; text-align: center; opacity: 0.45; }
+.people-pick .person[aria-pressed="true"] { border-color: var(--who); opacity: 1; }
+.people-pick .person img { display: block; width: 116px; height: 116px; object-fit: cover; }
+.people-pick .person b { display: block; padding: 5px 0 6px; color: var(--who); }
+.people-pick .person:focus-visible { outline: 2px solid var(--rig); outline-offset: 2px; }
+.person-job { border-left: 3px solid var(--who); padding: 2px 0 2px 12px; margin: 12px 0; }
+.person-job > b { color: var(--who); }

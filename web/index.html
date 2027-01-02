@@ -57,6 +57,7 @@
           <div class="drop-text"><b id="newDropTitle"></b><span id="newDropHint"></span></div>
           <button class="btn tall" id="newPick">Escolher arquivo…</button>
         </div>
+        <label class="check many" id="newManyRow"><input type="checkbox" id="newMany"> <span><b>Este plano tem mais de um rosto</b><small>O Facial acha os rostos, você escolhe quem rastrear, e cada pessoa vira um personagem do projeto.</small></span></label>
         <div class="fit-list" id="newFits" hidden></div>
       </div>
       <aside class="new-side">
@@ -124,6 +125,7 @@
 <header class="bar">
   <button class="crumb" id="backHome"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg>Projetos</button><span class="crumb-sep">/</span>
   <h1 class="proj-name" id="projName"></h1>
+  <div class="people" id="peopleSel" role="radiogroup" aria-label="Personagem do plano" data-i18n="off" hidden></div>
   <span class="saved" id="projSaved"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m5 12 5 5 9-10" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Salvo automaticamente</span>
   <select id="avatarSelect" hidden></select>
   <span class="spacer"></span>

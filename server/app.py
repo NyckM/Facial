@@ -161,7 +161,7 @@ def project_summary(d: Path) -> dict:
                 created=meta.get("created", 0), modified=max([f.stat().st_mtime for f in files] or [0]),
                 frames=frames, tracked=tracked or (kind == "photo" and bool(meta.get("registered"))),
                 gnmClip=tracked, clip=bool(clips), refined=(d / "refine.npz").is_file(),
-                texture=texture, exports=exports)
+                texture=texture, exports=exports, group=meta.get("group"))
 
 
 @app.get("/api/projects")

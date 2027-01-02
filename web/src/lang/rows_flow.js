@@ -92,6 +92,25 @@ export default [
   ['Instalar em Configurações', 'Install in Settings', '在“设置”中安装'],
   ['Fica em {0}, com tudo dentro.', 'It is kept in {0}, with everything inside.', '保存在 {0}，所有内容都在其中。'],
 
+  // a shot with several people
+  ['Este plano tem mais de um rosto', 'This shot has more than one face', '这个镜头里不止一张脸'],
+  ['O Facial acha os rostos, você escolhe quem rastrear, e cada pessoa vira um personagem do projeto.', 'Facial finds the faces, you choose who to track, and each person becomes a character of the project.', 'Facial 会找出所有人脸，由你选择要跟踪的人，每个人成为项目中的一个角色。'],
+  ['Procurando os rostos do plano', 'Looking for the faces in the shot', '正在查找镜头中的人脸'],
+  ['Encontrei {#0} rostos neste plano', 'Found {0} faces in this shot', '在这个镜头中找到 {0} 张脸'],
+  ['Escolha quem rastrear. Cada pessoa vira um personagem do mesmo projeto, com a sua malha e a sua cor.', 'Choose who to track. Each person becomes a character of the same project, with a mesh and a colour of their own.', '请选择要跟踪的人。每个人成为同一项目中的一个角色，拥有各自的网格和颜色。'],
+  ['Rastrear os escolhidos', 'Track the chosen ones', '跟踪所选人物'],
+  ['Cancelar', 'Cancel', '取消'],
+  ['Rastreando {#0} personagens', 'Tracking {0} characters', '正在跟踪 {0} 个角色'],
+  ['Até {#0} ao mesmo tempo nesta máquina.', 'Up to {0} at the same time on this computer.', '这台电脑上最多同时跟踪 {0} 个。'],
+  ['Um de cada vez nesta máquina.', 'One at a time on this computer.', '这台电脑上一次跟踪一个。'],
+  ['Na fila…', 'Waiting…', '排队中…'],
+  ['Na fila do rastreamento', 'Waiting to be tracked', '等待跟踪'],
+  ['{#0} personagens rastreados', '{0} characters tracked', '已跟踪 {0} 个角色'],
+  ['Todos do mesmo clipe, pelo GNM Prediction. Troque de personagem nos botões P1, P2… ao lado do nome do projeto. Em <b>Exportar › Vídeo do tracking</b> há a opção com todos juntos, cada malha na sua cor.', 'All from the same clip, by GNM Prediction. Switch characters with the P1, P2… buttons beside the project\'s name. <b>Export › Tracking video</b> has the option with everyone together, each mesh in its colour.', '全部来自同一片段，由 GNM Prediction 跟踪。用项目名称旁的 P1、P2… 按钮切换角色。<b>导出 › 跟踪视频</b>中有把所有人放在一起的选项，每个网格用各自的颜色。'],
+  ['Não deu certo para: {0}', 'It did not work for: {0}', '以下人物未成功：{0}'],
+  ['{#0} personagens, {#1} quadros', '{0} characters, {1} frames', '{0} 个角色，{1} 帧'],
+  ['{#0} personagens', '{0} characters', '{0} 个角色'],
+
   // steps of a project
   ['O GNM Prediction acha o rosto em cada quadro e ajusta a malha. É a base de todo o resto.', 'GNM Prediction finds the face in every frame and fits the mesh. It is the base for everything else.', 'GNM Prediction 在每一帧中找到人脸并拟合网格。这是后续一切的基础。'],
   ['Refinar', 'Refine', '精修'],

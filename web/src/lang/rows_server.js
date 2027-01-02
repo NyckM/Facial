@@ -79,6 +79,10 @@ export default [
   ['arquivo grande demais', 'the file is too large', '文件过大'],
   ['nenhum codec de video disponivel', 'no video codec available', '没有可用的视频编码器'],
 
+  ['a procura de rostos deste clipe não está mais guardada: procure os rostos de novo', 'the face search of this clip is no longer stored: look for the faces again', '此片段的人脸查找结果已不存在：请重新查找人脸'],
+  ['a pessoa P{0} não está entre os rostos encontrados', 'person P{0} is not among the faces found', '人物 P{0} 不在找到的人脸之中'],
+  ['a procura de rostos do GNM Prediction falhou: {0}', 'GNM Prediction\'s face search failed: {0}', 'GNM Prediction 的人脸查找失败：{0}'],
+  ['este plano não tem personagens', 'this shot has no characters', '此镜头没有角色'],
   // reasons a tracking stopped
   ['não há um ajuste do GNM Prediction em gnm_prediction/out/{0}', 'there is no GNM Prediction fit in gnm_prediction/out/{0}', 'gnm_prediction/out/{0} 中没有 GNM Prediction 的拟合结果'],
   ['o vídeo desse ajuste não está mais em {0}', 'the video of that fit is no longer in {0}', '该拟合对应的视频已不在 {0}'],

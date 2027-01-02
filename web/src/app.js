@@ -11,6 +11,7 @@ import {MeshOverlay, meshSets} from './overlay.js';
 import {vertexNormals, mapFrame, matchColours, fillSkin, blendSkin} from './skinmap.js';
 import {project, clamp, smoothstep, multiply} from './math.js';
 import {getLang, setLang, browserLang, onLang, t as tr} from './i18n.js';
+import {measureFps} from './clipfps.js';
 const NUMBER_LOCALE = {pt: 'pt-BR', en: 'en-US', zh: 'zh-CN'};
 
 const $ = (id) => document.getElementById(id);
@@ -1329,7 +1330,57 @@ async function submitClip(form, found, say, waiting = 'Enviando os quadros ao se
   }
 }
 
-async function createFromClip(file) {
+/** A shot with several people: finds the faces, lets the person choose who to track, and makes one project per
+    character, all of the same clip and grouped under the shot's name. The server tracks as many at the same time as
+    the machine's processor allows. Returns false when only one face was found (the caller goes on as usual). */
+async function createPeople(form, found, say, done) {
+  const began = performance.now();
+  const frames = new FormData();
+  for (const f of form.getAll('frames')) frames.append('frames', f, f.name);
+  const ticking = setInterval(() => say(progressHtml('Procurando os rostos do plano', `${found} quadros`, 0, (performance.now() - began) / 1000)), 500);
+  let faces;
+  try { faces = await (await api('/api/faces', {method: 'POST', body: frames})).json(); } finally { clearInterval(ticking); }
+  if (faces.people.length < 2) return false;
+  const chosen = await new Promise((resolve) => {
+    say(`<h3>Encontrei ${faces.people.length} rostos neste plano</h3><p>Escolha quem rastrear. Cada pessoa vira um personagem do mesmo projeto, com a sua malha e a sua cor.</p>` +
+      `<div class="people-pick">` + faces.people.map((q) => `<button class="person" data-person="${q.id}" aria-pressed="true" style="--who:${q.colour}"><img src="${q.picture}" alt=""><b>${q.label}</b></button>`).join('') + `</div>` +
+      `<div class="row"><button class="btn primary" id="peopleGo">Rastrear os escolhidos</button><button class="btn" id="peopleNo">Cancelar</button></div>`);
+    const note = $('note');
+    note.className = 'note';
+    for (const b of note.querySelectorAll('.person')) b.onclick = () => b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+    $('peopleNo').onclick = () => resolve([]);
+    $('peopleGo').onclick = () => resolve([...note.querySelectorAll('.person[aria-pressed="true"]')].map((b) => Number(b.dataset.person)));
+  });
+  if (!chosen.length) { showNote(); return true; }
+  const people = faces.people.filter((q) => chosen.includes(q.id));
+  const blocks = {};
+  const draw = () => say(`<h3>Rastreando ${people.length} personagens</h3><p>${faces.fitSlots > 1 ? `Até ${faces.fitSlots} ao mesmo tempo nesta máquina.` : 'Um de cada vez nesta máquina.'}</p>` +
+    people.map((q) => `<div class="person-job" style="--who:${q.colour}"><b>${q.label}</b>${blocks[q.id] || '<p>Na fila…</p>'}</div>`).join(''));
+  const group = form.get('name');
+  const results = await Promise.allSettled(people.map((q) => {
+    const one = new FormData();
+    for (const key of ['fps', 'name']) one.append(key, form.get(key));
+    one.append('video', form.get('video'), form.get('video').name);
+    one.append('faces', faces.token); one.append('person', String(q.id)); one.append('group', group);
+    return submitClip(one, found, (html) => { blocks[q.id] = html; draw(); }, 'Na fila do rastreamento');
+  }));
+  const made = results.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+  const failed = results.map((r, i) => (r.status === 'rejected' ? `${people[i].label}: ${r.reason.message}` : null)).filter(Boolean);
+  await refreshAvatars();
+  if (made.length) {
+    const first = made[0];
+    await loadAvatar(first.id);
+    try { setTake(await (await api(`/api/avatars/${first.id}/takes/${first.take}`)).json()); } catch { /* usable without it */ }
+    $('optClipMesh').checked = true;
+    await showAvatarClip(true);
+  }
+  done(`<h3>${made.length} personagens rastreados</h3><p>Todos do mesmo clipe, pelo GNM Prediction. Troque de personagem nos botões P1, P2… ao lado do nome do projeto. ` +
+    `Em <b>Exportar › Vídeo do tracking</b> há a opção com todos juntos, cada malha na sua cor.</p>` +
+    (failed.length ? `<p class="error">Não deu certo para: ${failed.map(escHtml).join('; ')}</p>` : ''));
+  return true;
+}
+
+async function createFromClip(file, many = false) {
   if (!file) return;
   const note = $('note');
   const say = (html) => { note.className = 'note center'; note.hidden = false; note.innerHTML = html; };
@@ -1344,8 +1395,10 @@ async function createFromClip(file) {
     if (!S.status?.gnmPrediction) throw new Error('O clipe é rastreado pelo GNM Prediction, que ainda não está instalado. Instale em Configurações.');
     clip.src = url;
     await new Promise((res, rej) => { clip.onloadeddata = res; clip.onerror = () => rej(new Error('Não consegui abrir esse vídeo.')); });
-    const fps = 24, maxFrames = 300;
-    const count = Math.max(1, Math.floor(clip.duration * fps)), stride = Math.ceil(count / maxFrames);
+    // One frame of the project for each frame of the clip, at the clip's own rate (clipfps.js); 24 when the browser
+    // cannot tell. A long clip is read every n-th frame so that at most 300 are tracked.
+    const fps = (await measureFps(clip)) || 24, maxFrames = 300;
+    const count = Math.max(1, Math.round(clip.duration * fps)), stride = Math.ceil(count / maxFrames);
     const longest = Number(S.settings?.avatar_size) || 1280;  // Configurações: 1280, or 1920 to keep a Full HD clip whole
     const scale = Math.min(1, longest / Math.max(clip.videoWidth, clip.videoHeight));
     const c = document.createElement('canvas');
@@ -1370,6 +1423,7 @@ async function createFromClip(file) {
     form.append('fps', String(fps / stride));
     form.append('name', file.name.replace(/\.[^.]+$/, ''));
     form.append('video', file, file.name);                 // kept with the avatar, to check the mesh against it
+    if (many && await createPeople(form, found, say, done)) return;
     const meta = await submitClip(form, found, say);
     await refreshAvatars();
     await loadAvatar(meta.id);
@@ -1440,14 +1494,16 @@ function exportTracking() {
     `<button class="choice" data-part="face" data-bg="grey"><b>Só o rosto, em cinza 50%</b><small>A mesma máscara sozinha, sem crânio, nuca, pescoço, olhos e dentes.</small></button>` +
     `<button class="choice" data-part="head" data-bg="clip"><b>Cabeça inteira, sobre o clipe</b><small>A cabeça toda com os olhos, por cima do vídeo.</small></button>` +
     `<button class="choice" data-part="head" data-bg="grey"><b>Cabeça inteira, em cinza 50%</b><small>A cabeça toda com os olhos, sozinha. É o passe de controle de sempre.</small></button>` +
+    (S.group ? `<button class="choice" data-part="head" data-bg="clip" data-all="1"><b>Todos os personagens, sobre o clipe</b><small>As ${S.group.cast.length} cabeças do plano num vídeo só, cada malha na sua cor.</small></button>` +
+      `<button class="choice" data-part="head" data-bg="grey" data-all="1"><b>Todos os personagens, em cinza 50%</b><small>As mesmas malhas coloridas, sem o vídeo por baixo.</small></button>` : '') +
     `</div>`);
-  for (const b of $('note').querySelectorAll('.choice')) b.onclick = () => runTrackingExport(b.dataset.part, b.dataset.bg);
+  for (const b of $('note').querySelectorAll('.choice')) b.onclick = () => runTrackingExport(b.dataset.part, b.dataset.bg, !!b.dataset.all);
 }
 
-async function runTrackingExport(part, background) {
+async function runTrackingExport(part, background, everyone = false) {
   const {say, done} = exportNote();
   const job = `exp-${Date.now().toString(36)}`, began = performance.now();
-  const what = part === 'face' ? 'só o rosto' : 'cabeça inteira', where = background === 'clip' ? 'sobre o clipe' : 'em cinza 50%';
+  const what = everyone ? 'todos os personagens' : part === 'face' ? 'só o rosto' : 'cabeça inteira', where = background === 'clip' ? 'sobre o clipe' : 'em cinza 50%';
   let finished = false;
   (async () => {
     while (!finished) {
@@ -1465,7 +1521,7 @@ async function runTrackingExport(part, background) {
   try {
     const form = new FormData();
     form.append('job', job); form.append('part', part); form.append('background', background);
-    const r = await (await api(`/api/avatars/${S.avatar.id}/export/tracking`, {method: 'POST', body: form})).json();
+    const r = await (await api(everyone ? `/api/groups/${S.group.id}/export/tracking` : `/api/avatars/${S.avatar.id}/export/tracking`, {method: 'POST', body: form})).json();
     finished = true;
     if (r.video) saveFromUrl(r.url, r.file || `${S.avatar.id}_tracking.mp4`);
     done(`<h3>Tracking exportado</h3><p>${r.frames} quadros, ${r.width}×${r.height}, ${r.fps} fps: ${what}, ${where}, no mesmo enquadramento do clipe.</p>` +
@@ -1683,6 +1739,20 @@ async function loadSettings() {
   if (S.status) S.status.gnmPrediction = !!S.settings.gnmPrediction;
   syncLanguage();
   renderSettings();
+}
+
+// The characters of a shot with several people, as buttons beside the project's name: P1, P2… each in its colour.
+async function syncPeople() {
+  const box = $('peopleSel');
+  const id = S.avatar?.id;
+  let list = S.projects || [];
+  if (id && !list.some((p) => p.id === id)) { try { list = S.projects = await (await api('/api/projects')).json(); } catch (_) { /* no list, no buttons */ } }
+  const me = list.find((p) => p.id === id);
+  const cast = me?.group ? list.filter((p) => p.group?.id === me.group.id).sort((a, b) => a.group.person - b.group.person) : [];
+  S.group = me?.group ? {...me.group, cast} : null;
+  box.hidden = cast.length < 2;
+  box.innerHTML = cast.map((q) => `<button role="radio" aria-checked="${q.id === id}" data-id="${escHtml(q.id)}" style="--who:${q.group.colour}">${escHtml(q.group.label)}</button>`).join('');
+  for (const b of box.children) b.onclick = () => { if (b.dataset.id !== S.avatar?.id) loadAvatar(b.dataset.id).then(() => { if (S.avatar?.id === b.dataset.id) enterProject(); }).catch((err) => showNote(err.message)); };
 }
 
 // The interface language: Configurações keeps it in settings.json ("auto" follows the browser), i18n.js applies it.
@@ -2962,15 +3032,21 @@ async function renderHome() {
   refreshAvatars();
   S.projects = projects;
   if (S.screen !== 'home') return;
-  const cards = projects.map((p) => {
+  const shots = new Map();                                 // a shot with several people: its characters, P1 first
+  for (const p of projects) if (p.group) shots.set(p.group.id, [...(shots.get(p.group.id) || []), p].sort((a, b) => a.group.person - b.group.person));
+  const cards = projects.filter((p) => !p.group || shots.get(p.group.id)[0] === p).map((p) => {
     const st = projectSteps(p);
-    const sub = p.kind === 'clip' ? (p.frames ? `${p.frames} quadros` + (p.gnmClip ? '' : ', tracking antigo') : 'De um clipe')
+    const cast = p.group ? shots.get(p.group.id) : null;
+    const sub = cast ? `${cast.length} personagens` + (p.frames ? `, ${p.frames} quadros` : '')
+      : p.kind === 'clip' ? (p.frames ? `${p.frames} quadros` + (p.gnmClip ? '' : ', tracking antigo') : 'De um clipe')
       : p.kind === 'ply' ? '.ply importado, sem malha' : p.registered ? 'De uma foto' : 'Sem malha';
+    const title = cast ? p.group.name : p.name;
+    const chips = cast ? `<div class="cast" data-i18n="off">${cast.map((q) => `<i style="--who:${q.group.colour}">${escHtml(q.group.label)}</i>`).join('')}</div>` : '';
     const bars = STEPS.map((_, k) => `<i class="${st.done[k] ? 'done' : k === st.next ? 'next' : ''}"></i>`).join('');
     const thumb = S.thumbs[p.id] ? `<img src="${S.thumbs[p.id]}" alt="">` : SYMBOL;
     const next = st.next >= 0 ? `<div class="proj-next">A seguir: ${NEXT_TEXT[st.next]}</div>` : '<div class="proj-next ok">Etapas principais feitas</div>';
-    return `<button class="proj-card" data-id="${escHtml(p.id)}" ${p.clip && !S.thumbs[p.id] ? 'data-clip ' : ''}data-name="${escHtml(p.name.toLowerCase())}"><div class="proj-thumb">${thumb}</div>` +
-      `<div class="proj-body"><div><b>${escHtml(p.name)}</b><small>${sub}</small></div><div class="proj-steps" role="img" aria-label="${st.done.filter(Boolean).length} de 5 etapas feitas">${bars}</div>${next}</div></button>`;
+    return `<button class="proj-card" data-id="${escHtml(p.id)}" ${p.clip && !S.thumbs[p.id] ? 'data-clip ' : ''}data-name="${escHtml(title.toLowerCase())}"><div class="proj-thumb">${thumb}</div>` +
+      `<div class="proj-body"><div><b>${escHtml(title)}</b><small>${sub}</small>${chips}</div><div class="proj-steps" role="img" aria-label="${st.done.filter(Boolean).length} de 5 etapas feitas">${bars}</div>${next}</div></button>`;
   }).join('');
   grid.innerHTML = `<button class="proj-card proj-new" id="projDrop"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>` +
     `<b>Solte um vídeo ou uma foto aqui</b><span>O Facial cria o projeto e rastreia o rosto com o GNM Prediction.</span></button>` + cards +
@@ -3071,6 +3147,7 @@ function newTake(file) {
 
 function renderNew() {
   const o = ORIGINS.find((x) => x.id === NEW.origin) || ORIGINS[0];
+  $('newManyRow').hidden = NEW.origin !== 'video';
   $('origins').innerHTML = ORIGINS.map((x) => `<button class="origin" role="radio" aria-checked="${x.id === o.id}" data-origin="${x.id}"><i></i><span><b>${x.title}</b>${x.best ? '<em>Recomendado</em>' : ''}<small>${x.text}</small></span></button>`).join('');
   for (const b of $('origins').children) b.onclick = () => { if (NEW.origin !== b.dataset.origin) { NEW.origin = b.dataset.origin; NEW.file = null; NEW.fit = null; $('newName').value = ''; renderNew(); } };
   const ready = o.id === 'ready', fits = S.fits || [];
@@ -3109,7 +3186,7 @@ async function createProject() {
   if (!file) return;
   const ext = (file.name.match(/\.[^.]+$/) || [''])[0];
   const named = name ? new File([file], name + ext, {type: file.type}) : file;
-  if (origin === 'video') await createFromClip(named);
+  if (origin === 'video') await createFromClip(named, $('newMany').checked);
   else if (origin === 'photo') await createFromPhoto(named);
   else await importPly(named);
 }
@@ -3190,6 +3267,7 @@ function enterProject() {
   const meta = S.avatar.meta, clip = !!meta.bank;
   const name = S.avatar.info?.name || meta.name || S.avatar.id;
   $('projName').textContent = name;
+  syncPeople();
   document.title = `${name} · Facial`;
   S.project = (S.projects || []).find((p) => p.id === S.avatar.id) || null;
   setSplit(clip ? 'both' : 'avatar');
