@@ -144,10 +144,11 @@ def face_triangles(g: GNMHead) -> np.ndarray:
     return np.nonzero(keep[g.triangles].all(1))[0]
 
 
-def render_frame(g: GNMHead, track: dict, f: int, supersample: int = 2, part: str = "head", plate=None):
+def render_frame(g: GNMHead, track: dict, f: int, supersample: int = 2, part: str = "head", plate=None, colour=None):
     """The fitted mesh of frame f in blue, seen by the camera of the fit. part: "head" (the whole head, with the
     eyes) or "face" (face_triangles: the mask of the face, open at the eyes and the mouth). plate: the clip's
     frame to draw it over, at any size with the fit's proportions; without one, 50 % grey at the fit's size.
+    colour: (r, g, b) in 0..1 for the skin instead of the tracking blue (one colour per person of a shot).
     Returns a PIL image."""
     from PIL import Image, ImageDraw
     w, h, ss = track["width"], track["height"], supersample
@@ -175,13 +176,16 @@ def render_frame(g: GNMHead, track: dict, f: int, supersample: int = 2, part: st
     tn /= np.linalg.norm(tn, axis=1, keepdims=True).clip(1e-9)
     key = np.array([0.25, -0.55, -0.80]); key /= np.linalg.norm(key)
     lit = 0.20 + 0.62 * np.clip(tn @ key, 0, 1) + 0.18 * np.clip(-tn[:, 2], 0, 1)
-    rgb = np.clip(material_colours(g)[triangle_material(g)[which][idx]] * lit[:, None] * 1.12, 0, 1)
+    base = material_colours(g).copy()
+    if colour is not None:
+        base[0] = colour                                                 # material 0 is the skin
+    rgb = np.clip(base[triangle_material(g)[which][idx]] * lit[:, None] * 1.12, 0, 1)
     rgb = (255 * rgb).astype(np.uint8)
     if plate is None:
         im = Image.new("RGB", (w * ss, h * ss), GREY)
         alpha = ()
     else:                                              # a layer of its own, clear in the mesh's blue so its edge stays clean
-        im = Image.new("RGBA", (w * ss, h * ss), tuple(int(255 * v) for v in BLUE) + (0,))
+        im = Image.new("RGBA", (w * ss, h * ss), tuple(int(255 * v) for v in (BLUE if colour is None else colour)) + (0,))
         alpha = (255,)
     draw = ImageDraw.Draw(im)
     P = px[tris[idx]]
@@ -212,6 +216,36 @@ def clip_plates(track: dict, clip: Path, out_dir: Path) -> list[Path]:
     if done.returncode != 0 or len(plates) != track["frames"]:
         raise ValueError("não consegui ler os quadros do clipe: " + (done.stderr or done.stdout)[-300:])
     return plates
+
+
+def group_tracking_video(g: GNMHead, tracks: list[dict], colours: list, out: Path, progress=lambda *_: None, part: str = "head",
+                         clip: Path | None = None) -> Path:
+    """The tracking of every person of a shot in one video, each mesh in its own colour: over the clip, or on
+    50 % grey. tracks: one per person, of the same clip (same frames and size). Returns like tracking_video."""
+    import shutil
+    from PIL import Image
+    first = tracks[0]
+    frames_dir = out.with_suffix("")
+    shutil.rmtree(frames_dir, ignore_errors=True)
+    frames_dir.mkdir(parents=True)
+    plates = None
+    if clip is not None:
+        progress("plate", 0, 0)
+        plates = clip_plates(first, clip, frames_dir.parent / (frames_dir.name + "_clipe"))
+    frames = min(t["frames"] for t in tracks)
+    # Far people first, so a nearer head covers a farther one where they overlap.
+    order = sorted(range(len(tracks)), key=lambda k: -float(np.median(tracks[k]["T"][:, 2])))
+    for f in range(frames):
+        progress("render", f, frames)
+        picture = Image.open(plates[f]).convert("RGB") if plates else Image.new("RGB", (first["width"], first["height"]), GREY)
+        for k in order:
+            picture = render_frame(g, tracks[k], f, part=part, plate=picture, colour=colours[k])
+        first["out_size"] = picture.size
+        picture.save(frames_dir / f"{f:05d}.png", compress_level=1)
+    if plates:
+        shutil.rmtree(plates[0].parent, ignore_errors=True)
+    progress("encode", 0, 0)
+    return encode(frames_dir, out, first["fps"])
 
 
 def tracking_video(g: GNMHead, track: dict, out: Path, progress=lambda *_: None, part: str = "head", clip: Path | None = None) -> Path:

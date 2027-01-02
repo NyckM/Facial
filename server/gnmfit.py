@@ -46,15 +46,69 @@ def why_not() -> str:
     return "tools/gnm_fit.py não foi encontrado"
 
 
+def fit_slots() -> int:
+    """How many trackings may run at the same time on this machine. The optimiser (Fitter) is the long part and
+    runs on the processor, so the number follows the processor: one tracking for every 6 logical cores, at most 4.
+    Several people of one shot are tracked side by side this way (see run)."""
+    return max(1, min(4, (os.cpu_count() or 4) // 6))
+
+
+_SLOTS = None
+_SLOTS_LOCK = threading.Lock()
+
+
 def run(frames_dir: Path, out_dir: Path, steps: float = 0.35, glr: str = "vit_large",
-        progress=lambda *_: None, log=lambda *_: None) -> dict:
-    """Runs GNM Prediction on a folder of frames. Returns the arrays of fit.npz plus `summary`."""
+        progress=lambda *_: None, log=lambda *_: None, person: tuple | None = None) -> dict:
+    """Runs GNM Prediction on a folder of frames. Returns the arrays of fit.npz plus `summary`.
+    person = (faces.json, n): follow and fit person n of that file (see faces) instead of the most evident face.
+    Calls made at the same time wait their turn for one of fit_slots() places."""
+    global _SLOTS
+    with _SLOTS_LOCK:
+        if _SLOTS is None:
+            _SLOTS = threading.BoundedSemaphore(fit_slots())
+    if not _SLOTS.acquire(blocking=False):
+        progress("load", 0, 0)                            # waiting for a place: another tracking is running
+        _SLOTS.acquire()
+    try:
+        return _run(frames_dir, out_dir, steps, glr, progress, log, person)
+    finally:
+        _SLOTS.release()
+
+
+FACE_SIZES = "0.2,0.35,0.55,0.8,1.1"           # windows of the face search, as fractions of the frame's short side:
+                                               # small enough for several people in a wide shot
+
+
+def faces(frames_dir: Path, out_dir: Path, glr: str = "vit_large", log=lambda *_: None) -> dict:
+    """Every face of a clip (tools/gnm_fit.py --faces): {frames, width, height, samples, people: [{id, label, colour,
+    picture, seen, boxes}]}, the pictures beside faces.json in out_dir. Nothing is fitted."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, GNM_CACHE_DIR=str(ROOT / "models" / "gnm_cache"), TF_CPP_MIN_LOG_LEVEL="2",
+               PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
+    import settings
+    cmd = [str(PYTHON), str(SCRIPT), "--frames", str(frames_dir), "--out", str(out_dir), "--faces", "--face-sizes", FACE_SIZES,
+           "--glr", glr, "--accelerator", settings.gnm_device()]
+    done = subprocess.run(cmd, cwd=str(ROOT), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    found = out_dir / "faces.json"
+    if done.returncode != 0 or not found.is_file():
+        tail = "\n".join((done.stdout or "").strip().splitlines()[-6:])
+        log(tail)
+        raise RuntimeError("a procura de rostos do GNM Prediction falhou: " + (tail[-400:] or f"código {done.returncode}"))
+    data = json.loads(found.read_text(encoding="utf-8"))
+    data["path"] = str(found)
+    return data
+
+
+def _run(frames_dir: Path, out_dir: Path, steps: float, glr: str, progress, log, person) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, GNM_CACHE_DIR=str(ROOT / "models" / "gnm_cache"), TF_CPP_MIN_LOG_LEVEL="2",
                PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
     import settings
     cmd = [str(PYTHON), str(SCRIPT), "--frames", str(frames_dir), "--out", str(out_dir), "--steps", str(steps),
            "--glr", glr, "--no-overlay", "--accelerator", settings.gnm_device()]
+    if person:
+        cmd += ["--person-file", str(person[0]), "--person", str(int(person[1]))]
     proc = subprocess.Popen(cmd, cwd=str(ROOT), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     tail: list[str] = []
 

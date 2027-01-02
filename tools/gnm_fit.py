@@ -165,6 +165,130 @@ def _fitter_device() -> str:
         return "jax"
 
 
+PERSON_COLOURS = ["#4f8ff7", "#f79a3a", "#3ecf7a", "#a070f0", "#f06aa8", "#e0c93a", "#f0564a", "#3ac8d8", "#9ad03a",
+                  "#c08a5a", "#7a8cf0", "#e07ad0"]
+
+
+def _iou(a, b) -> float:
+    ax0, ay0, aw, ah = a
+    bx0, by0, bw, bh = b
+    w = min(ax0 + aw, bx0 + bw) - max(ax0, bx0)
+    h = min(ay0 + ah, by0 + bh) - max(ay0, by0)
+    inter = max(0.0, w) * max(0.0, h)
+    return inter / max(aw * ah + bw * bh - inter, 1e-9)
+
+
+def group_people(per_sample: dict, max_faces: int) -> list[dict]:
+    """Joins the faces found in a few frames of the clip into people. per_sample: {frame: [(box xywh, confidence)]},
+    the boxes tight around each face. A face continues the person whose last box it overlaps most (or whose centre it
+    is nearest, within a face's size); otherwise it starts a new person. Someone seen in too few of the frames is
+    dropped (a false face, or a passer-by). Returns the people from left to right: [{boxes: {frame: xywh}, ...}]."""
+    people: list[dict] = []
+    for frame in sorted(per_sample):
+        taken = set()
+        for box, conf in sorted(per_sample[frame], key=lambda f: -f[1]):
+            cx, cy, size = box[0] + box[2] / 2, box[1] + box[3] / 2, max(box[2], box[3])
+            best, best_score = None, 0.0
+            for k, person in enumerate(people):
+                if k in taken:
+                    continue
+                last = person["last"]
+                score = _iou(box, last)
+                if score <= 0:
+                    d = ((cx - last[0] - last[2] / 2) ** 2 + (cy - last[1] - last[3] / 2) ** 2) ** 0.5
+                    ratio = size / max(last[2], last[3], 1e-6)
+                    score = 0.05 * max(0.0, 1 - d / size) if d < size and 0.5 < ratio < 2.0 else 0.0
+                if score > best_score:
+                    best, best_score = k, score
+            if best is None:
+                people.append(dict(boxes={}, conf=[], last=box))
+                best = len(people) - 1
+            taken.add(best)
+            people[best]["boxes"][int(frame)] = [float(v) for v in box]
+            people[best]["conf"].append(float(conf))
+            people[best]["last"] = box
+    need = 1 if len(per_sample) < 3 else max(2, int(round(0.4 * len(per_sample))))
+    people = [q for q in people if len(q["boxes"]) >= need]
+    people.sort(key=lambda q: -len(q["boxes"]) * float(np.median([b[2] * b[3] for b in q["boxes"].values()])))
+    people = people[:max_faces]
+    people.sort(key=lambda q: float(np.median([b[0] + b[2] / 2 for b in q["boxes"].values()])))
+    return people
+
+
+def find_faces(frames: np.ndarray, landmark_model, detector_module, out_dir: Path, args) -> int:
+    """--faces: every face of the clip. Google's sliding-window detector gives the windows where a face is (all of
+    them, not only the best); GLR then puts its landmarks on each, and the box around those landmarks is the face.
+    Done on a few frames spread over the clip and joined into people (group_people). Writes faces.json and a
+    picture of each person."""
+    import PIL.Image
+    sizes = dict(roi_size_ratios=tuple(float(x) for x in args.face_sizes.split(","))) if args.face_sizes else {}
+    finder = detector_module.SlidingWindowDetector(model=landmark_model, top_k=None, **sizes)
+    F, H, W = frames.shape[:3]
+    picks = sorted({int(round(v)) for v in np.linspace(0, F - 1, min(F, 8))})
+    per_sample: dict[int, list] = {}
+    for n, f in enumerate(picks):
+        print(f"Procurando rostos: quadro {n + 1}/{len(picks)}", flush=True)
+        found = []
+        for window in finder.predict_from_image(frames[f]):
+            pred = landmark_model.predict_from_image(frames[f], roi=landmark_model.roi_from_box(window), refinement_steps=1)
+            pts = np.asarray(pred.image_coordinates[0], np.float32).reshape(-1, 2)
+            pts = pts[np.isfinite(pts).all(1)]
+            if len(pts) < 20:
+                continue
+            x0, y0 = pts.min(0)
+            x1, y1 = pts.max(0)
+            if min(x1 - x0, y1 - y0) < 16 or x1 < 0 or y1 < 0 or x0 > W or y0 > H:
+                continue
+            sig = pred.normalized_sigmas
+            conf = float(window.confidence) if sig is None else 1.0 / (1.0 + max(float(np.mean(np.asarray(sig)[0])), 0.0))
+            found.append(([float(x0), float(y0), float(x1 - x0), float(y1 - y0)], conf))
+        kept = []                                          # two windows on the same face: keep the surer one
+        for box, conf in sorted(found, key=lambda t: -t[1]):
+            if all(_iou(box, other) < 0.35 for other, _ in kept):
+                kept.append((box, conf))
+        best = max((c for _, c in kept), default=0.0)
+        per_sample[f] = [(b, c) for b, c in kept if c >= 0.6 * best]
+    people = group_people(per_sample, args.max_faces)
+    out = []
+    for k, person in enumerate(people):
+        f0 = min(person["boxes"])
+        x, y, w, h = person["boxes"][f0]
+        side = 1.9 * max(w, h)
+        cx, cy = x + w / 2, y + h / 2 - 0.08 * side
+        crop = [int(max(0, cx - side / 2)), int(max(0, cy - side / 2)), int(min(W, cx + side / 2)), int(min(H, cy + side / 2))]
+        name = f"face_{k + 1}.jpg"
+        im = PIL.Image.fromarray(frames[f0][crop[1]:crop[3], crop[0]:crop[2]])
+        im.thumbnail((360, 360))
+        im.save(out_dir / name, quality=90)
+        out.append(dict(id=k + 1, label=f"P{k + 1}", colour=PERSON_COLOURS[k % len(PERSON_COLOURS)], picture=name,
+                        seen=len(person["boxes"]), confidence=round(float(np.median(person["conf"])), 3),
+                        boxes={str(f): b for f, b in sorted(person["boxes"].items())}))
+    (out_dir / "faces.json").write_text(json.dumps(dict(frames=int(F), width=int(W), height=int(H), samples=picks, people=out), indent=1))
+    print(f"{len(out)} rosto(s) encontrados", flush=True)
+    return 0
+
+
+def person_boxes(path: str, person: int, frames: int, width: int, height: int, box_class):
+    """For every frame, where the chosen person of a faces.json is expected: the box of the nearest frame in which
+    they were seen, a little larger than the face. The tracker starts from it, and comes back to it if it loses
+    the face, so it follows this person and not whoever is most evident."""
+    data = json.loads(Path(path).read_text())
+    who = next((q for q in data["people"] if q["id"] == person), None)
+    if who is None:
+        raise SystemExit(f"Pessoa {person} nao esta em {path}")
+    kx, ky = width / data["width"], height / data["height"]
+    seen = sorted((int(f), b) for f, b in who["boxes"].items())
+    out = []
+    for f in range(frames):
+        src_f = f * (data["frames"] - 1) / max(frames - 1, 1)
+        x, y, w, h = min(seen, key=lambda t: abs(t[0] - src_f))[1]
+        side = 1.5 * max(w * kx, h * ky)
+        cx, cy = (x + w / 2) * kx, (y + h / 2) * ky
+        out.append((box_class(top_left=np.array([cx - side / 2, cy - side / 2], np.float32),
+                              size=np.array([side, side], np.float32), confidence=1.0),))
+    return tuple(out)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--input", default=None, help="photo (.jpg .png .webp) or clip (.mp4 .mov .avi .mkv)")
@@ -189,6 +313,12 @@ def main() -> int:
     ap.add_argument("--scale", type=float, default=1.0, help="resize factor applied to the input before fitting")
     ap.add_argument("--accelerator", default="auto", choices=["auto", "cpu", "gpu"],
                     help="LiteRT backend for GLR and GMR; auto = GPU when it starts, else CPU")
+    ap.add_argument("--faces", action="store_true",
+                    help="only find the faces of the clip: writes faces.json and a picture of each person, fits nothing")
+    ap.add_argument("--max-faces", type=int, default=9, help="with --faces: at most this many people")
+    ap.add_argument("--person-file", default=None, help="a faces.json written by --faces")
+    ap.add_argument("--person", type=int, default=0,
+                    help="with --person-file: follow and fit this person (1 = P1) instead of the most evident face")
     args = ap.parse_args()
 
     stride = 1
@@ -315,13 +445,29 @@ def main() -> int:
     gnm_jnp = gnm_jax.GNM.from_gnm(gnm_np)
     t_load = time.time() - t0
 
+    if args.faces:
+        return find_faces(frames, landmark_model, sliding_window_detector, out_dir, args)
+    follow = None
+    if args.person_file and args.person and is_video:
+        from gnm.prediction.predictors.detectors import detector as detector_base
+        follow = person_boxes(args.person_file, args.person, len(frames), frames.shape[2], frames.shape[1], detector_base.BoundingBox)
+        print(f"Seguindo a pessoa P{args.person}", flush=True)
+
     builder = collection_builder.CollectionBuilder.from_scenario(
         the_scenario, gnm_np=gnm_np, image_processor=image_processor)
     if is_video:
         sizes = dict(roi_size_ratios=tuple(float(x) for x in args.face_sizes.split(","))) if args.face_sizes else {}
         detector = sliding_window_detector.SlidingWindowDetector(model=landmark_model, **sizes)
-        tracker = landmark_tracker.LandmarkTracker(model=landmark_model, detector=detector, verbose=True,
-                                                   **({"refinement_steps": args.refine} if args.refine > 2 else {}))
+        tracker_class = landmark_tracker.LandmarkTracker
+        if follow is not None:
+            # The tracker asks for a detection only when it has no face in hand, and then takes the surest box of the
+            # frame. Handing it this person's box for every frame makes "the surest" always be this person.
+            class PersonTracker(landmark_tracker.LandmarkTracker):
+                def track_in_video(self, video, boxes_per_frame=None):
+                    return super().track_in_video(video, boxes_per_frame=follow if boxes_per_frame is None else boxes_per_frame)
+            tracker_class = PersonTracker
+        tracker = tracker_class(model=landmark_model, detector=detector, verbose=True,
+                                **({"refinement_steps": args.refine} if args.refine > 2 else {}))
         boxes = box_processor.DetectorTrackerBoxProcessor(tracker=tracker)
         stages, refine = presets.video_preset(), max(0, args.refine)
     else:
@@ -369,7 +515,7 @@ def main() -> int:
     summary = dict(input=str(src), frames=int(len(frames)), width=int(frames.shape[2]), height=int(frames.shape[1]),
                    glr=args.glr, accelerator=accelerator, gmr_ms=(round(gmr_seconds * 1000, 1) if gmr_seconds else None),
                    fitter=_fitter_device(), seconds_load=round(t_load, 1), seconds_fit=round(t_fit, 1), gnm="v4 head",
-                   stride=int(stride), fps=_clip_fps(src) if args.input else None)
+                   stride=int(stride), fps=_clip_fps(src) if args.input else None, person=int(args.person) or None)
     fitted_2d = observed = weights = None
     try:
         fwd = forward.landmark_fitting_forward(gnm_jnp=gnm_jnp, parameters=fitted, collection=observations)

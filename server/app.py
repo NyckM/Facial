@@ -318,10 +318,90 @@ def job_status(job: str):
     return dict(j, elapsed=round(time.time() - j["started"], 1), idle=round(time.time() - j["updated"], 1))
 
 
+FACES = ROOT / "gnm_prediction" / "faces"                 # face searches of shots with several people, by token
+
+
+def person_region(people: dict, person: int, height: int, width: int) -> np.ndarray:
+    """Where one person of a shot with several is, as a mask of the frame: the columns nearer to their face than to
+    anyone else's (halfway to each neighbour), and no farther than 3 face-widths from it. Cuts the other people
+    out of the matte the avatar is built from."""
+    kx = width / people["width"]
+    def centre_and_size(q):
+        boxes = np.array(list(q["boxes"].values()), np.float64)
+        return float(np.median(boxes[:, 0] + boxes[:, 2] / 2)) * kx, float(np.median(boxes[:, 2])) * kx
+    me = next(q for q in people["people"] if q["id"] == person)
+    cx, size = centre_and_size(me)
+    lo, hi = cx - 3.0 * size, cx + 3.0 * size
+    for q in people["people"]:
+        if q["id"] == person:
+            continue
+        ox, _ = centre_and_size(q)
+        if ox < cx:
+            lo = max(lo, (ox + cx) / 2)
+        else:
+            hi = min(hi, (ox + cx) / 2)
+    mask = np.zeros((height, width), bool)
+    mask[:, max(0, int(round(lo))):min(width, int(round(hi)))] = True
+    return mask
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:48] or "plano"
+
+
+@app.post("/api/faces")
+async def find_faces(frames: list[UploadFile] = File(...)):
+    """Finds every face of a clip, for a shot with several people. The browser sends the frames it decoded; they are
+    kept (at the size projects are built at) under a token, so each person can then be tracked from the same
+    pixels with /api/avatars/from-clip (faces=token, person=n) without sending them again.
+    Returns {token, fitSlots, frames, width, height, people: [{id, label, colour, picture (url), seen}]}."""
+    import io
+    import shutil
+    from PIL import Image
+    from starlette.concurrency import run_in_threadpool
+    import gnmfit
+    import settings
+    if not gnmfit.available():
+        raise HTTPException(503, "o clipe é rastreado pelo GNM Prediction: " + gnmfit.why_not())
+    raw = [await f.read() for f in frames]
+    token = f"f{int(time.time() * 1000):x}"
+
+    def work():
+        FACES.mkdir(parents=True, exist_ok=True)
+        for old in FACES.iterdir():                                     # searches of other days: the app's own scratch
+            if old.is_dir() and time.time() - old.stat().st_mtime > 86400:
+                shutil.rmtree(old, ignore_errors=True)
+        d, limit = FACES / token, settings.avatar_size()
+        (d / "frames").mkdir(parents=True)
+        for k, data in enumerate(raw):
+            im = Image.open(io.BytesIO(data)).convert("RGB")
+            if max(im.size) > limit:
+                s = limit / max(im.size)
+                im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
+            im.save(d / "frames" / f"{k:06d}.jpg", quality=95, subsampling=0)
+        return gnmfit.faces(d / "frames", d / "out")
+    try:
+        found = await run_in_threadpool(work)
+    except RuntimeError as e:
+        raise HTTPException(500, str(e))
+    people = [dict(id=q["id"], label=q["label"], colour=q["colour"], seen=q["seen"], picture=f"/api/faces/{token}/{q['picture']}")
+              for q in found["people"]]
+    return dict(token=token, fitSlots=gnmfit.fit_slots(), frames=found["frames"], width=found["width"], height=found["height"], people=people)
+
+
+@app.get("/api/faces/{token}/{name}")
+def face_picture(token: str, name: str):
+    f = FACES / re.sub(r"[^A-Za-z0-9_-]", "", token)[:64] / "out" / re.sub(r"[^A-Za-z0-9_.-]", "", name)
+    if not f.is_file() or f.suffix != ".jpg":
+        raise HTTPException(404, "rosto não encontrado")
+    return FileResponse(f)
+
+
 @app.post("/api/avatars/clip")
 async def clip_avatar(frames: list[UploadFile] | None = File(None), fps: float = Form(24.0),
                       name: str = Form(""), job: str = Form(""), video: UploadFile | None = File(None),
-                      steps: float = Form(0.35), ready: str = Form("")):
+                      steps: float = Form(0.35), ready: str = Form(""), faces: str = Form(""), person: int = Form(0),
+                      group: str = Form("")):
     """Avatar from a clip of one person going through expressions: the calmest frame becomes the avatar,
     the others its expression-indexed appearance bank. The browser sends the frames it decoded.
 
@@ -334,7 +414,11 @@ async def clip_avatar(frames: list[UploadFile] | None = File(None), fps: float =
 
     The work takes minutes. It runs on a worker thread so that the server keeps answering, and with
     a `job` id of the page's choosing its progress can be read at /api/jobs/{job} meanwhile. The clip
-    itself (`video`), when sent, is kept with the avatar so the page can show the mesh over it."""
+    itself (`video`), when sent, is kept with the avatar so the page can show the mesh over it.
+
+    A shot with several people: `faces` = the token of a face search (POST /api/faces), whose frames are used
+    instead of uploaded ones, and `person` = who to follow (1 = P1). The project made is one character of the
+    group `group` (the shot's name): the same clip, one project folder per character."""
     import io
     from PIL import Image
     from starlette.concurrency import run_in_threadpool
@@ -344,6 +428,17 @@ async def clip_avatar(frames: list[UploadFile] | None = File(None), fps: float =
     from splat_io import write_ply
     import gnmfit
     frames = frames or []
+    face_dir, people = None, None
+    if faces:
+        face_dir = FACES / re.sub(r"[^A-Za-z0-9_-]", "", faces)[:64]
+        try:
+            people = json.loads((face_dir / "out" / "faces.json").read_text(encoding="utf-8"))
+        except OSError:
+            raise HTTPException(400, "a procura de rostos deste clipe não está mais guardada: procure os rostos de novo")
+        who = next((q for q in people["people"] if q["id"] == int(person)), None)
+        if who is None:
+            raise HTTPException(400, f"a pessoa P{person} não está entre os rostos encontrados")
+        frames = sorted((face_dir / "frames").glob("*.jpg"))
     if ready:
         try:
             ready_info = gnmfit.ready_info(ready)
@@ -358,7 +453,7 @@ async def clip_avatar(frames: list[UploadFile] | None = File(None), fps: float =
     job = re.sub(r"[^A-Za-z0-9_-]", "", job)[:64]
     import refine
     progress = job_progress(job, clipavatar.GNM_STEPS + clipavatar.BUILD_STEPS + [refine.STEP])
-    raw = [await f.read() for f in frames]
+    raw = [f.read_bytes() for f in frames] if face_dir else [await f.read() for f in frames]
     clip_bytes = await video.read() if video is not None else None
     clip_ext = Path(video.filename or "").suffix.lower() if video is not None else ""
     if clip_ext not in (".mp4", ".webm", ".mov", ".m4v", ".mkv"):
@@ -395,8 +490,12 @@ async def clip_avatar(frames: list[UploadFile] | None = File(None), fps: float =
 
         def matte_fn(rgb):
             if matting.available(MODELS):
-                return matting.network_matte(np.ascontiguousarray(rgb), MODELS), "network"
-            return photo.person_matte(rgb, None), "colour"
+                matte, kind = matting.network_matte(np.ascontiguousarray(rgb), MODELS), "network"
+            else:
+                matte, kind = photo.person_matte(rgb, None), "colour"
+            if people:                                                   # several people in the frame: only this one
+                matte = matte * person_region(people, int(person), rgb.shape[0], rgb.shape[1]).astype(matte.dtype)
+            return matte, kind
 
         try:
             if use_gnm:
@@ -410,7 +509,8 @@ async def clip_avatar(frames: list[UploadFile] | None = File(None), fps: float =
                     for k, im in enumerate(imgs):                           # the very pixels the avatar is built from
                         Image.fromarray(im).save(work / "frames" / f"{k:06d}.png", compress_level=1)
                     progress("load")
-                    data = gnmfit.run(work / "frames", work / "out", steps=float(steps), progress=progress, log=notes.append)
+                    data = gnmfit.run(work / "frames", work / "out", steps=float(steps), progress=progress, log=notes.append,
+                                      person=(face_dir / "out" / "faces.json", int(person)) if people else None)
                 fits, gnm_report = gnmfit.to_fits(g, data, imgs[0].shape[0])
                 track = dict(fits=fits, report=gnm_report, mouth=gnmfit.mouth_marks(g, data))
                 prep = clipavatar.prepare_gnm(g, imgs, track, matte_fn, notes.append, progress)
@@ -421,6 +521,8 @@ async def clip_avatar(frames: list[UploadFile] | None = File(None), fps: float =
             raise HTTPException(500, str(e))
         base_fit, ply = prep["fits"][prep["base"]], prep["ply"]
         label = name.strip() or ready or "clipe"
+        if people:
+            label = f"{(group.strip() or label)} {who['label']}"
         progress("bind")
         canon = dict(scale=1.0, rotation=np.eye(3), translation=np.zeros(3), identity=base_fit["identity"], expression=base_fit["expression"])
         meta_pkg, sections = bind_splat(g, ply, canon)
@@ -464,6 +566,9 @@ async def clip_avatar(frames: list[UploadFile] | None = File(None), fps: float =
                        seconds=round(time.time() - t0, 2), stats=meta_pkg["stats"])
         meta = dict(id=avatar_id, name=label, registered=True, created=time.time(), kind="clip",
                     numGaussians=meta_pkg["numGaussians"], fit=_jsonable(summary), take="clipe")
+        if people:                                                       # one character of a shot with several people
+            meta["group"] = dict(id=_slug(group.strip() or name.strip() or "plano"), name=group.strip() or name.strip() or "plano",
+                                 person=int(person), label=who["label"], colour=who["colour"], people=len(people["people"]))
         write_meta(d, meta)
         # Last step, on the finished avatar: the tracking is locked to the clip's own motion (refine.py). It adds
         # to what GNM fitted and can be undone; if it cannot run, the avatar is as GNM tracked it.
@@ -579,6 +684,57 @@ async def export_tracking(avatar_id: str, job: str = Form(""), part: str = Form(
     size = track.get("out_size") or (track["width"], track["height"])
     return dict(path=str(out), video=out.is_file(), url=f"/api/exports/{out.name}" if out.is_file() else None, file=name,
                 frames=track["frames"], fps=track["fps"], width=size[0], height=size[1], part=part, background="clip" if over else "grey")
+
+
+def group_members(group_id: str) -> list[tuple[Path, dict]]:
+    """The projects that are characters of one shot, in the order P1, P2…"""
+    found = []
+    for d in sorted(AVATARS.iterdir()) if AVATARS.is_dir() else []:
+        try:
+            meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (meta.get("group") or {}).get("id") == group_id:
+            found.append((d, meta))
+    return sorted(found, key=lambda t: t[1]["group"].get("person", 0))
+
+
+@app.post("/api/groups/{group_id}/export/tracking")
+async def export_group_tracking(group_id: str, job: str = Form(""), part: str = Form("head"), background: str = Form("clip")):
+    """The tracking of every character of a shot in one video, each mesh in its colour, over the clip or on
+    50 % grey: exports/<shot>_tracking_todos[_rosto][_clipe].mp4."""
+    from starlette.concurrency import run_in_threadpool
+    import exporter
+    members = group_members(re.sub(r"[^a-z0-9-]", "", group_id))
+    if len(members) < 1:
+        raise HTTPException(404, "este plano não tem personagens")
+    job = re.sub(r"[^A-Za-z0-9_-]", "", job)[:64]
+    part = "face" if part == "face" else "head"
+    over = background == "clip"
+    clip = next(iter(sorted(members[0][0].glob("clip.*"))), None) if over else None
+    if over and clip is None:
+        raise HTTPException(400, "este avatar não guardou o clipe de origem: sem ele não há sobre o que desenhar a malha")
+    progress = job_progress(job, EXPORT_STEPS_CLIP if over else EXPORT_STEPS)
+    name = f"{group_id}_tracking_todos{'_rosto' if part == 'face' else ''}{'_clipe' if over else ''}.mp4"
+
+    def work():
+        g = gnm()
+        tracks = [exporter.load_track(g, d) for d, _ in members]
+        colours = [tuple(int(m["group"]["colour"][i:i + 2], 16) / 255 for i in (1, 3, 5)) for _, m in members]
+        out = exporter.group_tracking_video(g, tracks, colours, EXPORTS / name, progress, part=part, clip=clip)
+        return tracks[0], out
+    try:
+        track, out = await run_in_threadpool(work)
+    except ValueError as e:
+        if job:
+            JOBS[job].update(state="error", message=str(e), updated=time.time())
+        raise HTTPException(400, str(e))
+    if job:
+        JOBS[job].update(state="done", fraction=1.0, updated=time.time())
+    size = track.get("out_size") or (track["width"], track["height"])
+    return dict(path=str(out), video=out.is_file(), url=f"/api/exports/{out.name}" if out.is_file() else None, file=name,
+                frames=track["frames"], fps=track["fps"], width=size[0], height=size[1], part=part, people=len(members),
+                background="clip" if over else "grey")
 
 
 @app.post("/api/avatars/{avatar_id}/export/animated-texture-glb")
